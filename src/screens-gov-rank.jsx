@@ -1,0 +1,317 @@
+/* ===== จัดลำดับคะแนนสอบพนักงานราชการ =====
+   กรอกเหมือนตาราง Excel: รหัสสอบ, ชื่อ-นามสกุล, ภาค ก (100), ภาค ข (100), ภาค ค (50) → ลำดับขึ้นเอง
+   เกณฑ์: คะแนนรวมมาก → ภาค ก มาก → ภาค ข มาก → ภาค ค มาก → รหัสสอบน้อย (สมัครก่อน)
+   ข้อมูลเก็บในเบราว์เซอร์เครื่องนี้เท่านั้น (localStorage) — ไม่ขึ้นฐานข้อมูล · สำรอง/ย้ายเครื่องด้วยการส่งออก-นำเข้าไฟล์ */
+
+const GOV_PARTS = [
+  { key: "a", label: "ภาค ก", max: 100 },
+  { key: "b", label: "ภาค ข", max: 100 },
+  { key: "c", label: "ภาค ค", max: 50 },
+];
+const GOV_STORE = "govRank:v1";
+const govNewRow = () => ({ id: Math.random().toString(36).slice(2), code: "", name: "", a: "", b: "", c: "" });
+const govNewSheet = (name) => ({ id: Math.random().toString(36).slice(2), name, rows: [govNewRow()] });
+
+const govNum = (v) => (v === "" || v === null || v === undefined || isNaN(Number(v))) ? null : Number(v);
+const govRowError = (r) => GOV_PARTS
+  .filter(p => r[p.key] !== "" && (govNum(r[p.key]) === null || govNum(r[p.key]) < 0 || govNum(r[p.key]) > p.max))
+  .map(p => p.key);
+const govComplete = (r) => GOV_PARTS.every(p => govNum(r[p.key]) !== null) && govRowError(r).length === 0;
+const govTotal = (r) => GOV_PARTS.reduce((s, p) => s + (govNum(r[p.key]) || 0), 0);
+
+// เรียงตามเกณฑ์ — คืน Map id → ลำดับ (เฉพาะแถวที่กรอกคะแนนครบ)
+function govRanking(rows) {
+  const done = rows.filter(govComplete);
+  done.sort((x, y) =>
+    (govTotal(y) - govTotal(x)) ||
+    (govNum(y.a) - govNum(x.a)) ||
+    (govNum(y.b) - govNum(x.b)) ||
+    (govNum(y.c) - govNum(x.c)) ||
+    String(x.code).trim().localeCompare(String(y.code).trim(), "th", { numeric: true }));
+  const rank = {};
+  done.forEach((r, i) => { rank[r.id] = i + 1; });
+  return { rank, ordered: done };
+}
+
+function ScreenGovRank({ showToast }) {
+  const [store, setStore] = React.useState(() => {
+    try {
+      const s = JSON.parse(localStorage.getItem(GOV_STORE));
+      if (s && s.sheets && s.sheets.length) return s;
+    } catch (e) { /* ใช้ค่าเริ่มต้น */ }
+    const first = govNewSheet("ตำแหน่งที่ 1");
+    return { current: first.id, sheets: [first] };
+  });
+  const [view, setView] = React.useState("entry"); // entry = ลำดับที่กรอก, rank = เรียงตามลำดับ
+  const [pasteOpen, setPasteOpen] = React.useState(false);
+  const [pasteText, setPasteText] = React.useState("");
+  const fileRef = React.useRef(null);
+
+  // บันทึกอัตโนมัติทุกครั้งที่แก้
+  React.useEffect(() => {
+    try { localStorage.setItem(GOV_STORE, JSON.stringify(store)); }
+    catch (e) { showToast("บันทึกในเครื่องไม่สำเร็จ — กรุณาส่งออกไฟล์เก็บไว้", "error"); }
+  }, [store]);
+
+  const sheet = store.sheets.find(s => s.id === store.current) || store.sheets[0];
+  const rows = sheet.rows;
+  const updateSheet = (fn) => setStore(st => ({ ...st, sheets: st.sheets.map(s => s.id === sheet.id ? fn(s) : s) }));
+  const setRows = (fn) => updateSheet(s => ({ ...s, rows: fn(s.rows) }));
+  const setCell = (id, key, val) => setRows(rs => rs.map(r => r.id === id ? { ...r, [key]: val } : r));
+
+  const { rank, ordered } = React.useMemo(() => govRanking(rows), [rows]);
+  const dupCodes = React.useMemo(() => {
+    const seen = {}, dup = new Set();
+    rows.forEach(r => { const c = String(r.code).trim(); if (!c) return; if (seen[c]) dup.add(c); seen[c] = true; });
+    return dup;
+  }, [rows]);
+  const shown = view === "rank"
+    ? [...ordered, ...rows.filter(r => !rank[r.id])]
+    : rows;
+
+  // ---- จัดการชุดข้อมูล (แยกตามตำแหน่ง/รอบสอบ) ----
+  const addSheet = () => {
+    const name = prompt("ชื่อชุดใหม่ (เช่น ตำแหน่ง / รอบสอบ)", `ตำแหน่งที่ ${store.sheets.length + 1}`);
+    if (!name || !name.trim()) return;
+    const s = govNewSheet(name.trim());
+    setStore(st => ({ current: s.id, sheets: [...st.sheets, s] }));
+  };
+  const renameSheet = () => {
+    const name = prompt("เปลี่ยนชื่อชุดนี้", sheet.name);
+    if (!name || !name.trim()) return;
+    updateSheet(s => ({ ...s, name: name.trim() }));
+  };
+  const deleteSheet = () => {
+    if (store.sheets.length === 1) { showToast("ต้องมีอย่างน้อย 1 ชุด", "error"); return; }
+    if (!confirm(`ลบชุด "${sheet.name}" (${rows.length} คน) หรือไม่?\nกู้คืนไม่ได้ ถ้ายังไม่ได้ส่งออกไฟล์เก็บไว้`)) return;
+    setStore(st => {
+      const sheets = st.sheets.filter(s => s.id !== sheet.id);
+      return { current: sheets[0].id, sheets };
+    });
+  };
+  const deleteRow = (r) => {
+    if ((r.code || r.name) && !confirm(`ลบแถว ${r.code || ""} ${r.name || ""} หรือไม่?`)) return;
+    setRows(rs => rs.length === 1 ? [govNewRow()] : rs.filter(x => x.id !== r.id));
+  };
+
+  // ---- วางจาก Excel: แต่ละบรรทัด = รหัสสอบ, ชื่อ-นามสกุล, ก, ข, ค (คั่นด้วย Tab หรือ ,) ----
+  const parseLines = (text) => text.split(/\r?\n/).map(l => l.trim()).filter(Boolean).map(l => {
+    const c = l.includes("\t") ? l.split("\t") : l.split(",");
+    const clean = (v) => (v || "").replace(/^"|"$/g, "").trim();
+    return { ...govNewRow(), code: clean(c[0]), name: clean(c[1]), a: clean(c[2]), b: clean(c[3]), c: clean(c[4]) };
+  }).filter(r => r.code || r.name)
+    // ข้ามแถวหัวตาราง
+    .filter(r => !/รหัส|code/i.test(r.code));
+  const doPaste = () => {
+    const add = parseLines(pasteText);
+    if (!add.length) { showToast("ไม่พบข้อมูล — วางเป็นคอลัมน์: รหัสสอบ, ชื่อ-นามสกุล, ภาค ก, ภาค ข, ภาค ค", "error"); return; }
+    setRows(rs => [...rs.filter(r => r.code || r.name || r.a || r.b || r.c), ...add]);
+    setPasteText(""); setPasteOpen(false);
+    showToast(`เพิ่ม ${add.length} คนแล้ว`, "success");
+  };
+
+  // ---- ส่งออก / นำเข้า ----
+  const download = (name, text, type) => {
+    const a = document.createElement("a");
+    a.href = URL.createObjectURL(new Blob([text], { type }));
+    a.download = name; a.click();
+    setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+  };
+  const exportCSV = () => {
+    const q = (v) => `"${String(v ?? "").replace(/"/g, '""')}"`;
+    const lines = [["ลำดับ", "รหัสสอบ", "ชื่อ-นามสกุล", "ภาค ก (100)", "ภาค ข (100)", "ภาค ค (50)", "รวม (250)"].map(q).join(",")];
+    [...ordered, ...rows.filter(r => !rank[r.id] && (r.code || r.name))].forEach(r => {
+      lines.push([rank[r.id] || "", r.code, r.name, r.a, r.b, r.c, govComplete(r) ? govTotal(r) : ""].map(q).join(","));
+    });
+    download(`ลำดับคะแนน_${sheet.name}.csv`, "﻿" + lines.join("\r\n"), "text/csv;charset=utf-8");
+  };
+  const exportBackup = () => {
+    download(`สำรองจัดลำดับคะแนน_${new Date().toISOString().slice(0, 10)}.json`, JSON.stringify(store, null, 1), "application/json");
+  };
+  const importFile = (e) => {
+    const f = e.target.files && e.target.files[0];
+    e.target.value = "";
+    if (!f) return;
+    const rd = new FileReader();
+    rd.onload = () => {
+      const text = String(rd.result).replace(/^﻿/, "");
+      if (f.name.toLowerCase().endsWith(".json")) {
+        try {
+          const s = JSON.parse(text);
+          if (!s.sheets || !s.sheets.length) throw new Error("รูปแบบไฟล์ไม่ถูกต้อง");
+          if (!confirm(`นำเข้าไฟล์สำรอง (${s.sheets.length} ชุด) แทนข้อมูลทั้งหมดในเครื่องนี้หรือไม่?`)) return;
+          setStore(s); showToast("นำเข้าไฟล์สำรองแล้ว", "success");
+        } catch (err) { showToast("อ่านไฟล์ไม่ได้: " + err.message, "error"); }
+      } else {
+        // CSV: ถ้ามีคอลัมน์ลำดับนำหน้า (ไฟล์ที่ส่งออกจากหน้านี้) ให้ตัดทิ้ง
+        const lines = text.split(/\r?\n/).filter(Boolean);
+        const header = lines[0] || "";
+        const body = /ลำดับ/.test(header)
+          ? lines.slice(1).map(l => l.split(",").slice(1).join(",")).join("\n")
+          : text;
+        setPasteText(body); setPasteOpen(true);
+      }
+    };
+    rd.readAsText(f, "utf-8");
+  };
+
+  const cellStyle = { padding: 4, borderBottom: "1px solid var(--border)" };
+  const inputStyle = (bad) => ({
+    width: "100%", padding: "6px 8px", borderRadius: 6, fontSize: 14,
+    border: `1px solid ${bad ? "var(--danger)" : "var(--border)"}`,
+    background: bad ? "var(--danger-soft)" : "#fff", color: "var(--text)",
+  });
+  const doneCount = ordered.length;
+
+  return (
+    <div className="page-enter" style={{ maxWidth: 1100, margin: "0 auto", padding: "32px 20px" }}>
+      <PageHeader title="จัดลำดับคะแนนสอบ" subtitle="คะแนนสอบพนักงานราชการ ภาค ก ข ค — ลำดับคำนวณให้อัตโนมัติ"
+        actions={
+          <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
+            <button className="btn btn-accent" onClick={exportCSV}><i className="fa-solid fa-file-excel" /> ส่งออก Excel</button>
+            <button className="btn btn-ghost" onClick={() => window.print()}><i className="fa-solid fa-print" /> พิมพ์</button>
+          </div>
+        } />
+
+      {/* ชุดข้อมูล */}
+      <Card style={{ marginBottom: 16 }}>
+        <div style={{ display: "flex", gap: 8, flexWrap: "wrap", alignItems: "flex-end" }}>
+          <div className="field" style={{ marginBottom: 0, flex: 1, minWidth: 200 }}>
+            <label>ชุดข้อมูล (ตำแหน่ง / รอบสอบ)</label>
+            <select className="select" value={sheet.id} onChange={e => setStore(st => ({ ...st, current: e.target.value }))}>
+              {store.sheets.map(s => <option key={s.id} value={s.id}>{s.name} ({s.rows.filter(r => r.code || r.name).length} คน)</option>)}
+            </select>
+          </div>
+          <button className="btn btn-ghost btn-sm" onClick={addSheet}>+ ชุดใหม่</button>
+          <button className="btn btn-ghost btn-sm" onClick={renameSheet}>✏️ เปลี่ยนชื่อ</button>
+          <button className="btn btn-ghost btn-sm" style={{ color: "var(--danger)" }} onClick={deleteSheet}>🗑️ ลบชุด</button>
+        </div>
+        <p style={{ margin: "12px 0 0", fontSize: 12, color: "var(--text-dim)" }}>
+          🔒 ข้อมูลเก็บในเบราว์เซอร์ของเครื่องนี้เท่านั้น (ไม่ขึ้นอินเทอร์เน็ต) · บันทึกอัตโนมัติ ·
+          ล้างข้อมูลเบราว์เซอร์/ย้ายเครื่องแล้วข้อมูลจะหาย — กด <strong>สำรองข้อมูล</strong> เก็บไฟล์ไว้เสมอ
+        </p>
+        <div style={{ display: "flex", gap: 8, flexWrap: "wrap", marginTop: 8 }}>
+          <button className="btn btn-ghost btn-sm" onClick={exportBackup}><i className="fa-solid fa-download" /> สำรองข้อมูล (ทุกชุด)</button>
+          <button className="btn btn-ghost btn-sm" onClick={() => fileRef.current && fileRef.current.click()}><i className="fa-solid fa-upload" /> นำเข้าไฟล์ (.csv / ไฟล์สำรอง)</button>
+          <input ref={fileRef} type="file" accept=".csv,.json,.txt" style={{ display: "none" }} onChange={importFile} />
+        </div>
+      </Card>
+
+      {/* สรุป + มุมมอง */}
+      <div style={{ display: "flex", gap: 8, flexWrap: "wrap", alignItems: "center", marginBottom: 12 }}>
+        <button className={`btn btn-sm ${view === "entry" ? "btn-primary" : "btn-ghost"}`} onClick={() => setView("entry")}>ลำดับที่กรอก</button>
+        <button className={`btn btn-sm ${view === "rank" ? "btn-primary" : "btn-ghost"}`} onClick={() => setView("rank")}>🏆 เรียงตามลำดับคะแนน</button>
+        <span style={{ fontSize: 13, color: "var(--text-dim)", marginLeft: "auto" }}>
+          จัดลำดับแล้ว {doneCount} คน{rows.length - doneCount > 0 ? ` · กรอกไม่ครบ ${rows.filter(r => !rank[r.id] && (r.code || r.name)).length} คน` : ""}
+        </span>
+      </div>
+      {dupCodes.size > 0 && (
+        <p style={{ margin: "0 0 12px", padding: "8px 12px", borderRadius: 8, background: "var(--danger-soft)", color: "var(--danger)", fontSize: 13 }}>
+          ⚠️ รหัสสอบซ้ำ: {[...dupCodes].join(", ")}
+        </p>
+      )}
+
+      <Card style={{ padding: 0, overflow: "hidden" }}>
+        <div style={{ overflowX: "auto" }}>
+          <table style={{ width: "100%", borderCollapse: "collapse", fontSize: 14, minWidth: 820 }}>
+            <thead>
+              <tr style={{ background: "var(--surface)" }}>
+                <th style={govTh}>#</th>
+                <th style={{ ...govTh, width: 120 }}>รหัสสอบ</th>
+                <th style={govTh}>ชื่อ-นามสกุล</th>
+                {GOV_PARTS.map(p => <th key={p.key} style={{ ...govTh, width: 96 }}>{p.label} ({p.max})</th>)}
+                <th style={{ ...govTh, width: 80 }}>รวม (250)</th>
+                <th style={{ ...govTh, width: 72 }}>ลำดับ</th>
+                <th style={{ ...govTh, width: 40 }}></th>
+              </tr>
+            </thead>
+            <tbody>
+              {shown.map((r, i) => {
+                const errs = govRowError(r);
+                const complete = govComplete(r);
+                const rk = rank[r.id];
+                return (
+                  <tr key={r.id} style={{ background: rk && rk <= 3 ? "var(--primary-soft)" : undefined }}>
+                    <td style={{ ...cellStyle, color: "var(--text-mute)", textAlign: "center", fontSize: 12 }}>{i + 1}</td>
+                    <td style={cellStyle}>
+                      <input style={inputStyle(dupCodes.has(String(r.code).trim()))} className="mono" value={r.code}
+                        onChange={e => setCell(r.id, "code", e.target.value)} />
+                    </td>
+                    <td style={cellStyle}>
+                      <input style={inputStyle(false)} value={r.name} onChange={e => setCell(r.id, "name", e.target.value)} />
+                    </td>
+                    {GOV_PARTS.map(p => (
+                      <td key={p.key} style={cellStyle}>
+                        <input style={{ ...inputStyle(errs.includes(p.key)), textAlign: "center" }} inputMode="decimal"
+                          title={errs.includes(p.key) ? `ต้องอยู่ระหว่าง 0–${p.max}` : ""}
+                          value={r[p.key]} onChange={e => setCell(r.id, p.key, e.target.value.replace(/[^\d.]/g, ""))} />
+                      </td>
+                    ))}
+                    <td style={{ ...cellStyle, textAlign: "center", fontWeight: 700 }}>{complete ? +govTotal(r).toFixed(2) : "-"}</td>
+                    <td style={{ ...cellStyle, textAlign: "center", fontWeight: 800, fontSize: 16, color: rk ? "var(--primary)" : "var(--text-mute)" }}>
+                      {rk || "-"}
+                    </td>
+                    <td style={cellStyle}>
+                      <button className="btn btn-ghost btn-sm" style={{ color: "var(--danger)", padding: "0 8px" }} onClick={() => deleteRow(r)}>✕</button>
+                    </td>
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table>
+        </div>
+        <div style={{ display: "flex", gap: 8, flexWrap: "wrap", padding: 12 }}>
+          <button className="btn btn-primary btn-sm" onClick={() => { setView("entry"); setRows(rs => [...rs, govNewRow()]); }}>+ เพิ่มผู้สอบ</button>
+          <button className="btn btn-ghost btn-sm" onClick={() => setPasteOpen(true)}><i className="fa-solid fa-paste" /> วางจาก Excel</button>
+        </div>
+      </Card>
+
+      <p style={{ fontSize: 12, color: "var(--text-dim)", marginTop: 12, lineHeight: 1.7 }}>
+        เกณฑ์จัดลำดับ: คะแนนรวมมากกว่า → ถ้าเท่ากันดู <strong>ภาค ก</strong> → <strong>ภาค ข</strong> → <strong>ภาค ค</strong> →
+        ถ้ายังเท่ากันทั้งหมด <strong>รหัสสอบน้อยกว่า (สมัครก่อน)</strong> ได้ลำดับก่อน · ลำดับขึ้นเฉพาะผู้ที่กรอกคะแนนครบ 3 ภาค ·
+        ช่องสีแดง = คะแนนเกินเต็มหรือรหัสสอบซ้ำ
+      </p>
+
+      <Modal open={pasteOpen} onClose={() => setPasteOpen(false)} title="วางข้อมูลจาก Excel">
+        <p style={{ fontSize: 13, color: "var(--text-dim)", marginTop: 0 }}>
+          ใน Excel เลือก 5 คอลัมน์เรียงกัน: <strong>รหัสสอบ · ชื่อ-นามสกุล · ภาค ก · ภาค ข · ภาค ค</strong> → กด Ctrl+C แล้วมาวางในช่องนี้ (Ctrl+V)
+        </p>
+        <textarea className="textarea" style={{ minHeight: 200, fontFamily: "var(--mono)", fontSize: 13 }}
+          value={pasteText} onChange={e => setPasteText(e.target.value)} placeholder={"0001\tนายสมชาย ใจดี\t80\t75\t40"} />
+        <div style={{ display: "flex", gap: 8, justifyContent: "flex-end", marginTop: 12 }}>
+          <button className="btn btn-ghost" onClick={() => setPasteOpen(false)}>ยกเลิก</button>
+          <button className="btn btn-primary" onClick={doPaste}>เพิ่มต่อท้ายตาราง</button>
+        </div>
+      </Modal>
+
+      {/* ฉบับพิมพ์: เรียงตามลำดับ */}
+      {ReactDOM.createPortal(
+        <div className="print-root">
+          <div style={{ fontFamily: "'IBM Plex Sans Thai', sans-serif", color: "#000", padding: "10mm" }}>
+            <h2 style={{ textAlign: "center", margin: "0 0 4px", fontSize: "16pt" }}>ผลการจัดลำดับคะแนนสอบ</h2>
+            <div style={{ textAlign: "center", marginBottom: "6mm", fontSize: "12pt" }}>{sheet.name}</div>
+            <table style={{ width: "100%", borderCollapse: "collapse", fontSize: "11pt" }}>
+              <thead>
+                <tr>{["ลำดับ", "รหัสสอบ", "ชื่อ-นามสกุล", "ภาค ก", "ภาค ข", "ภาค ค", "รวม"].map(h =>
+                  <th key={h} style={govPrintCell}>{h}</th>)}</tr>
+              </thead>
+              <tbody>
+                {ordered.map(r => (
+                  <tr key={r.id}>
+                    <td style={{ ...govPrintCell, textAlign: "center" }}>{rank[r.id]}</td>
+                    <td style={govPrintCell}>{r.code}</td>
+                    <td style={govPrintCell}>{r.name}</td>
+                    {GOV_PARTS.map(p => <td key={p.key} style={{ ...govPrintCell, textAlign: "center" }}>{r[p.key]}</td>)}
+                    <td style={{ ...govPrintCell, textAlign: "center", fontWeight: 700 }}>{+govTotal(r).toFixed(2)}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </div>, document.body)}
+    </div>
+  );
+}
+
+const govTh = { padding: "10px 8px", textAlign: "center", fontSize: 12, color: "var(--text-dim)", fontWeight: 600, whiteSpace: "nowrap", borderBottom: "1px solid var(--border)" };
+const govPrintCell = { border: "0.3mm solid #000", padding: "2mm 3mm" };

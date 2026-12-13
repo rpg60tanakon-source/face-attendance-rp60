@@ -25,6 +25,7 @@ const NAV_GROUPS = [
       { key: "exam-results", icon: "fa-solid fa-trophy", label: "ผลสอบ", admin: true },
       { key: "exam-manage", icon: "fa-solid fa-file-arrow-up", label: "จัดการข้อสอบ", admin: true },
       { key: "omr", icon: "fa-solid fa-table-cells", label: "กระดาษคำตอบ", admin: true },
+      { key: "gov-rank", icon: "fa-solid fa-ranking-star", label: "จัดลำดับคะแนนสอบ", admin: true },
     ],
   },
 ];
@@ -111,6 +112,7 @@ const PAGE_ICONS = {
   "ผลสอบ": "fa-solid fa-trophy",
   "จัดการข้อสอบ": "fa-solid fa-file-arrow-up",
   "กระดาษคำตอบ": "fa-solid fa-table-cells",
+  "จัดลำดับคะแนนสอบ": "fa-solid fa-ranking-star",
 };
 
 function PageHeader({ title, subtitle, actions, icon }) {

@@ -82,6 +82,12 @@ function App() {
             <ScreenOmr showToast={showToast} />
           </AdminGate>
         );
+      case "gov-rank":
+        return (
+          <AdminGate isAdmin={isAdmin} onLoginClick={() => setLoginOpen(true)}>
+            <ScreenGovRank showToast={showToast} />
+          </AdminGate>
+        );
       default:
         return <ScreenHome onNavigate={navigate} />;
     }

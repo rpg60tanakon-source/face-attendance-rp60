@@ -17,7 +17,8 @@
 - `src/app.jsx` router (state `page`), `isAdmin` (sessionStorage), `requireAdmin(action)`, `showToast`
 - `src/exam-data.js` ข้อสอบฝังในโค้ด `window.EXAM_SUBJECTS_BUILTIN` (3 วิชา) · แต่ละวิชามี `rooms: {ห้อง: รหัสผ่าน}` ของตัวเอง
 - `src/docx-parser.js` แปลง .docx → ข้อสอบ (ในเบราว์เซอร์)
-- Screens: home, register-student, students, register-subject, attendance, reports, exam, exam-results, exam-manage, omr
+- Screens: home, register-student, students, register-subject, attendance, reports, exam, exam-results, exam-manage, omr, gov-rank
+- `src/screens-gov-rank.jsx` (เมนู "จัดลำดับคะแนนสอบ", admin): ตารางกรอกคะแนนสอบพนักงานราชการ รหัสสอบ/ชื่อ/ภาค ก100 ข100 ค50 → ลำดับอัตโนมัติ (รวม → ก → ข → ค → รหัสสอบน้อย=สมัครก่อน, เทียบแบบตัวเลข) · **เก็บใน localStorage `govRank:v1` เท่านั้น ไม่ขึ้น Supabase (ผู้ใช้เลือกเพราะเป็นข้อมูลผู้สมัคร)** · หลายชุด (ตำแหน่ง/รอบ) · วางจาก Excel (Tab/CSV), ส่งออก CSV, สำรอง/นำเข้า JSON, พิมพ์ผ่าน `.print-root`
 
 ## UI / ธีม
 - ธีมสว่าง สีหลักส้ม `--primary #f47c1c`, สีรองน้ำเงิน `--accent #145da0` — ทุกหน้าใช้ `var(--...)` ปรับธีมที่ `:root` ใน `index.html` จุดเดียว
