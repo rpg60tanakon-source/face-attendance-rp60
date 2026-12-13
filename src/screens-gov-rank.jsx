@@ -56,7 +56,7 @@ function ScreenGovRank({ showToast }) {
   const sheet = store.sheets.find(s => s.id === store.current) || store.sheets[0];
   const rows = sheet.rows;
   const updateSheet = (fn) => setStore(st => ({ ...st, sheets: st.sheets.map(s => s.id === sheet.id ? fn(s) : s) }));
-  const setRows = (fn) => updateSheet(s => ({ ...s, rows: fn(s.rows) }));
+  const setRows = (fn) => updateSheet(s => ({ ...s, rows: typeof fn === "function" ? fn(s.rows) : fn }));
   const setCell = (id, key, val) => setRows(rs => rs.map(r => r.id === id ? { ...r, [key]: val } : r));
 
   const { rank, ordered } = React.useMemo(() => govRanking(rows), [rows]);
@@ -95,19 +95,39 @@ function ScreenGovRank({ showToast }) {
   };
 
   // ---- วางจาก Excel: แต่ละบรรทัด = รหัสสอบ, ชื่อ-นามสกุล, ก, ข, ค (คั่นด้วย Tab หรือ ,) ----
-  const parseLines = (text) => text.split(/\r?\n/).map(l => l.trim()).filter(Boolean).map(l => {
-    const c = l.includes("\t") ? l.split("\t") : l.split(",");
-    const clean = (v) => (v || "").replace(/^"|"$/g, "").trim();
-    return { ...govNewRow(), code: clean(c[0]), name: clean(c[1]), a: clean(c[2]), b: clean(c[3]), c: clean(c[4]) };
-  }).filter(r => r.code || r.name)
+  // หาคอลัมน์อัตโนมัติ: ช่องแรกที่มีตัวอักษร = ชื่อ (ชื่อ/นามสกุลแยกคอลัมน์ก็รวมให้),
+  // ช่องก่อนหน้าชื่อ = รหัสสอบ (ถ้ามีคอลัมน์ลำดับนำหน้าจะข้ามไปเอง), ตัวเลข 3 ช่องหลังชื่อ = ก ข ค
+  const parseLines = (text) => text.split(/\r?\n/).filter(l => l.trim()).map(l => {
+    const cells = (l.includes("\t") ? l.split("\t") : l.split(",")).map(v => (v || "").replace(/^"|"$/g, "").trim());
+    const isText = (v) => /[A-Za-z฀-๿]/.test(v);
+    let ni = cells.findIndex(isText);
+    if (ni < 0) return null;
+    let code = ni > 0 ? cells[ni - 1] : "";
+    // รหัสสอบที่มีตัวอักษร เช่น A001 / ก-0001 แล้วตามด้วยชื่อ
+    if (/^[A-Za-zก-ฮ]{1,3}[-\s]?\d+$/.test(cells[ni]) && isText(cells[ni + 1] || "")) { code = cells[ni]; ni++; }
+    let j = ni;
+    const nameParts = [];
+    while (j < cells.length && isText(cells[j])) nameParts.push(cells[j++]);
+    const nums = cells.slice(j).filter(v => v !== "").map(v => v.replace(/[^\d.]/g, ""));
+    return { ...govNewRow(), code, name: nameParts.join(" "), a: nums[0] || "", b: nums[1] || "", c: nums[2] || "" };
+  }).filter(r => r && (r.code || r.name))
     // ข้ามแถวหัวตาราง
-    .filter(r => !/รหัส|code/i.test(r.code));
-  const doPaste = () => {
+    .filter(r => !/รหัส|code|ชื่อ/i.test(r.code + " " + r.name));
+  const doPaste = (replace) => {
     const add = parseLines(pasteText);
     if (!add.length) { showToast("ไม่พบข้อมูล — วางเป็นคอลัมน์: รหัสสอบ, ชื่อ-นามสกุล, ภาค ก, ภาค ข, ภาค ค", "error"); return; }
-    setRows(rs => [...rs.filter(r => r.code || r.name || r.a || r.b || r.c), ...add]);
+    const has = rows.filter(r => r.code || r.name || r.a || r.b || r.c);
+    if (replace && has.length && !confirm(`แทนที่ข้อมูลเดิม ${has.length} คน ด้วยข้อมูลใหม่ ${add.length} คน หรือไม่?`)) return;
+    setRows(replace ? add : [...has, ...add]);
     setPasteText(""); setPasteOpen(false);
-    showToast(`เพิ่ม ${add.length} คนแล้ว`, "success");
+    showToast(`${replace ? "แทนที่ด้วย" : "เพิ่ม"} ${add.length} คนแล้ว`, "success");
+  };
+  const clearRows = () => {
+    const has = rows.filter(r => r.code || r.name || r.a || r.b || r.c).length;
+    if (!has) return;
+    if (!confirm(`ล้างข้อมูลทั้งหมดในชุด "${sheet.name}" (${has} คน) หรือไม่?\n\nกู้คืนไม่ได้ — ถ้ายังต้องการข้อมูล กด "ยกเลิก" แล้วกด "สำรองข้อมูล" หรือ "ส่งออก Excel" ก่อน`)) return;
+    setRows([govNewRow()]);
+    showToast("ล้างข้อมูลแล้ว", "success");
   };
 
   // ---- ส่งออก / นำเข้า ----
@@ -263,6 +283,7 @@ function ScreenGovRank({ showToast }) {
         <div style={{ display: "flex", gap: 8, flexWrap: "wrap", padding: 12 }}>
           <button className="btn btn-primary btn-sm" onClick={() => { setView("entry"); setRows(rs => [...rs, govNewRow()]); }}>+ เพิ่มผู้สอบ</button>
           <button className="btn btn-ghost btn-sm" onClick={() => setPasteOpen(true)}><i className="fa-solid fa-paste" /> วางจาก Excel</button>
+          <button className="btn btn-ghost btn-sm" style={{ color: "var(--danger)", marginLeft: "auto" }} onClick={clearRows}><i className="fa-solid fa-eraser" /> ล้างข้อมูลทั้งหมด</button>
         </div>
       </Card>
 
@@ -275,12 +296,14 @@ function ScreenGovRank({ showToast }) {
       <Modal open={pasteOpen} onClose={() => setPasteOpen(false)} title="วางข้อมูลจาก Excel">
         <p style={{ fontSize: 13, color: "var(--text-dim)", marginTop: 0 }}>
           ใน Excel เลือก 5 คอลัมน์เรียงกัน: <strong>รหัสสอบ · ชื่อ-นามสกุล · ภาค ก · ภาค ข · ภาค ค</strong> → กด Ctrl+C แล้วมาวางในช่องนี้ (Ctrl+V)
+          <br />มีคอลัมน์ลำดับนำหน้า หรือแยกชื่อ/นามสกุลคนละคอลัมน์ก็วางได้ ระบบจัดคอลัมน์ให้เอง
         </p>
         <textarea className="textarea" style={{ minHeight: 200, fontFamily: "var(--mono)", fontSize: 13 }}
           value={pasteText} onChange={e => setPasteText(e.target.value)} placeholder={"0001\tนายสมชาย ใจดี\t80\t75\t40"} />
         <div style={{ display: "flex", gap: 8, justifyContent: "flex-end", marginTop: 12 }}>
           <button className="btn btn-ghost" onClick={() => setPasteOpen(false)}>ยกเลิก</button>
-          <button className="btn btn-primary" onClick={doPaste}>เพิ่มต่อท้ายตาราง</button>
+          <button className="btn btn-accent" onClick={() => doPaste(true)}>แทนที่ข้อมูลเดิม</button>
+          <button className="btn btn-primary" onClick={() => doPaste(false)}>เพิ่มต่อท้ายตาราง</button>
         </div>
       </Modal>
 
