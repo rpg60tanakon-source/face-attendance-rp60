@@ -4,6 +4,7 @@ function ScreenStudents({ onNavigate, showToast, isAdmin, requireAdmin }) {
   const [loading, setLoading] = React.useState(true);
   const [search, setSearch] = React.useState("");
   const [filterRoom, setFilterRoom] = React.useState("");
+  const [onlyLeaving, setOnlyLeaving] = React.useState(false);
   const [rooms, setRooms] = React.useState([]);
   const [editStudent, setEditStudent] = React.useState(null);
   const [editForm, setEditForm] = React.useState({});
@@ -62,7 +63,22 @@ function ScreenStudents({ onNavigate, showToast, isAdmin, requireAdmin }) {
     const matchSearch = !search || `${s.student_code} ${s.prefix}${s.first_name} ${s.last_name} ${s.room}`
       .toLowerCase().includes(search.toLowerCase());
     const matchRoom = !filterRoom || s.room === filterRoom;
-    return matchSearch && matchRoom;
+    const matchLeaving = !onlyLeaving || s.leaving;
+    return matchSearch && matchRoom && matchLeaving;
+  });
+  const leavingCount = students.filter(s => s.leaving).length;
+
+  // นักเรียนที่คาดว่าจะลาออก: ไม่นับในยอดเช็คชื่อ/รายชื่อคนไม่มาเรียน (ยังสแกนหน้าเช็คชื่อได้ถ้ามา)
+  const toggleLeaving = (st) => requireAdmin(async () => {
+    const next = !st.leaving;
+    if (!confirm(next
+      ? `ทำเครื่องหมาย "คาดว่าจะลาออก" ให้ ${st.prefix || ""}${st.first_name} ${st.last_name} หรือไม่?\n\nจะไม่นับในยอดนักเรียนตอนเช็คชื่อ และไม่ขึ้นในรายชื่อคนไม่มาเรียน (ถ้ามาเรียนยังสแกนหน้าได้ตามปกติ)`
+      : `ยกเลิก "คาดว่าจะลาออก" ของ ${st.prefix || ""}${st.first_name} ${st.last_name} หรือไม่?\n\nจะกลับมานับในยอดเช็คชื่อตามปกติ`)) return;
+    try {
+      await DB.updateStudent(st.id, { leaving: next });
+      setStudents(list => list.map(x => x.id === st.id ? { ...x, leaving: next } : x));
+      showToast(next ? "ทำเครื่องหมายคาดว่าจะลาออกแล้ว" : "ยกเลิกแล้ว — กลับมานับตามปกติ", "success");
+    } catch (e) { showToast("บันทึกไม่สำเร็จ: " + (e.message || ""), "error"); }
   });
 
   const handleDelete = (id) => requireAdmin(async () => {
@@ -106,7 +122,7 @@ function ScreenStudents({ onNavigate, showToast, isAdmin, requireAdmin }) {
     <div className="page-enter" style={{ maxWidth: 1000, margin: "0 auto", padding: "32px 20px" }}>
       <PageHeader
         title="รายชื่อนักเรียน"
-        subtitle={`ทั้งหมด ${students.length} คน · ปีการศึกษา ${DB.currentYear()}`}
+        subtitle={`ทั้งหมด ${students.length} คน${leavingCount ? ` (คาดว่าจะลาออก ${leavingCount})` : ""} · ปีการศึกษา ${DB.currentYear()}`}
         actions={
           <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
             <button className="btn btn-ghost" onClick={() => setShowManage(true)}>🎓 เลื่อนชั้น / ปีการศึกษา</button>
@@ -177,6 +193,10 @@ function ScreenStudents({ onNavigate, showToast, isAdmin, requireAdmin }) {
               {rooms.map(r => <option key={r} value={r}>{r}</option>)}
             </select>
           </div>
+          <label style={{ display: "flex", alignItems: "center", gap: 6, fontSize: 13, alignSelf: "flex-end", paddingBottom: 12, cursor: "pointer" }}>
+            <input type="checkbox" checked={onlyLeaving} onChange={e => setOnlyLeaving(e.target.checked)} />
+            🚪 เฉพาะคาดว่าจะลาออก ({leavingCount})
+          </label>
         </div>
       </Card>
 
@@ -208,7 +228,7 @@ function ScreenStudents({ onNavigate, showToast, isAdmin, requireAdmin }) {
             </thead>
             <tbody>
               {filtered.map(s => (
-                <tr key={s.id} style={{ borderBottom: "1px solid var(--border)" }}>
+                <tr key={s.id} style={{ borderBottom: "1px solid var(--border)", background: s.leaving ? "var(--surface)" : undefined, opacity: s.leaving ? 0.7 : 1 }}>
                   <td style={tdStyle}>
                     {s.photo_url ? (
                       <img src={s.photo_url} style={{
@@ -226,7 +246,10 @@ function ScreenStudents({ onNavigate, showToast, isAdmin, requireAdmin }) {
                   <td style={tdStyle}>
                     <span className="mono" style={{ fontSize: 13 }}>{s.student_code}</span>
                   </td>
-                  <td style={tdStyle}>{s.prefix}{s.first_name} {s.last_name}</td>
+                  <td style={tdStyle}>
+                    {s.prefix}{s.first_name} {s.last_name}
+                    {s.leaving && <span className="chip" style={{ marginLeft: 6, background: "var(--warn-soft, #fff4e0)", color: "var(--warn, #b26a00)", fontSize: 11 }}>🚪 คาดว่าจะลาออก</span>}
+                  </td>
                   <td style={tdStyle}>{s.room}</td>
                   <td style={tdStyle}>{s.number}</td>
                   <td style={tdStyle}>
@@ -240,6 +263,9 @@ function ScreenStudents({ onNavigate, showToast, isAdmin, requireAdmin }) {
                   </td>
                   <td style={tdStyle}>
                     <div style={{ display: "flex", gap: 4 }}>
+                      <button className="btn btn-ghost btn-sm" onClick={() => toggleLeaving(s)}
+                        title={s.leaving ? "ยกเลิก คาดว่าจะลาออก" : "ทำเครื่องหมาย คาดว่าจะลาออก"}
+                        style={s.leaving ? { color: "var(--warn, #b26a00)", fontWeight: 700 } : undefined}>🚪{s.leaving ? " ยกเลิก" : ""}</button>
                       <button className="btn btn-ghost btn-sm" onClick={() => openEdit(s)}>✏️</button>
                       <button className="btn btn-ghost btn-sm" onClick={() => handleDelete(s.id)}
                         style={{ color: "var(--danger)" }}>🗑️</button>

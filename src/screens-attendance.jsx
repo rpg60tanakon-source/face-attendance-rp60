@@ -81,6 +81,8 @@ function ScreenAttendance({ showToast }) {
   }, [selectedRoom, loading]);
 
   const roomStudents = faceStudents;
+  // ยอดนักเรียนในห้อง ไม่นับคนที่คาดว่าจะลาออก (แต่ยังจำหน้าได้ ถ้ามาก็เช็คชื่อได้ตามปกติ)
+  const activeCount = faceStudents.filter(s => !s.leaving).length;
 
   // สร้าง matcher ใหม่ทุกครั้งที่เปลี่ยนห้อง — เทียบเฉพาะนักเรียนในห้องนั้น (แม่นขึ้น)
   React.useEffect(() => {
@@ -250,7 +252,7 @@ function ScreenAttendance({ showToast }) {
           {modelsReady ? "✓ AI พร้อม" : "⏳ กำลังโหลด AI"}
         </span>
         <span style={{ color: "var(--border)" }}>|</span>
-        <span>👥 นักเรียนมีใบหน้า{selectedRoom ? ` (${selectedRoom})` : ""}: {loadingFaces ? "กำลังโหลด..." : `${studentsWithFace.length}/${roomStudents.length} คน`}</span>
+        <span>👥 นักเรียนมีใบหน้า{selectedRoom ? ` (${selectedRoom})` : ""}: {loadingFaces ? "กำลังโหลด..." : `${studentsWithFace.length}/${roomStudents.length} คน${roomStudents.length - activeCount ? ` (คาดว่าจะลาออก ${roomStudents.length - activeCount})` : ""}`}</span>
         <span style={{ color: "var(--border)" }}>|</span>
         <span>📅 วันที่: {new Date().toLocaleDateString("th-TH", { dateStyle: "full" })}</span>
       </div>
@@ -380,7 +382,7 @@ function ScreenAttendance({ showToast }) {
           {/* Checked in list */}
           <Card>
             <h3 style={{ margin: "0 0 12px", fontSize: 15, fontWeight: 600 }}>
-              มาเรียนแล้ว ({checkedIn.length}{selectedRoom ? `/${roomStudents.length}` : ""} คน)
+              มาเรียนแล้ว ({checkedIn.length}{selectedRoom ? `/${activeCount}` : ""} คน)
             </h3>
             {subjectObj && (
               <div style={{

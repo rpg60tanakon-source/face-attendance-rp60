@@ -109,9 +109,11 @@ function ScreenReports({ showToast }) {
     const targetRooms = filterRoom ? [filterRoom] : rooms;
     const present = new Set(attendance.map(a => a.student_id || a.students?.id));
     return targetRooms.map(room => {
-      const inRoom = allStudents.filter(s => normRoomKey(s.room) === normRoomKey(room));
+      const all = allStudents.filter(s => normRoomKey(s.room) === normRoomKey(room));
+      // ไม่นับคนที่คาดว่าจะลาออก — ยกเว้นวันนั้นมาเช็คชื่อ (นับเป็นคนมา)
+      const inRoom = all.filter(s => !s.leaving || present.has(s.id));
       const absent = inRoom.filter(s => !present.has(s.id)).sort((a, b) => (a.number || 0) - (b.number || 0));
-      return { room, total: inRoom.length, absent };
+      return { room, total: inRoom.length, absent, leaving: all.length - inRoom.length };
     });
   }, [allStudents, attendance, filterRoom, rooms]);
   const absentCount = absentGroups.reduce((s, g) => s + g.absent.length, 0);
@@ -192,6 +194,7 @@ function ScreenReports({ showToast }) {
                   <span style={{ fontSize: 13 }}>
                     มา <span style={{ color: "var(--success)" }}>{g.total - g.absent.length}</span> / {g.total} คน ·
                     ไม่มา <span style={{ color: "var(--danger)" }}>{g.absent.length}</span> คน
+                    {g.leaving > 0 && <span style={{ color: "var(--text-dim)", fontWeight: 400 }}> · ไม่นับ {g.leaving} คน (คาดว่าจะลาออก)</span>}
                   </span>
                 </div>
                 {g.absent.length === 0 ? (

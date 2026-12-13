@@ -36,6 +36,7 @@
 - SQL: `supabase-setup.sql` (ตั้งต้น) + `migration-phase-a.sql` + `migration-phase-b1.sql` — **รันครบแล้วทั้งหมด** (รวม UPDATE policy ของ exam_results)
 - `migration-phase-d.sql`: `exam_subjects.hide_score` (โหมดไม่แจ้งคะแนน ติ๊กในหน้าจัดการข้อสอบ, วิชาฝังในโค้ดแสดงคะแนนเสมอ) + คอลัมน์คำนวณ `exam_subjects.question_count`, `students.face_count` (ให้หน้าเข้าสอบ/รายชื่อโหลดแบบเบา)
 - รายงานการเข้าเรียน: ปุ่ม "รายชื่อคนไม่มาเรียน" = นักเรียนในห้องที่มีคนเช็คชื่อ (วันที่+วิชาที่เลือก, หรือห้องที่กรอง) แต่ไม่มีบันทึก · ใช้ `DB.getStudentsLight` เทียบห้องแบบไม่สนจุด/ช่องว่าง · ห้องที่ไม่มีใครเช็คชื่อเลยจะไม่ขึ้น · ดาวน์โหลด CSV ได้
+- `migration-phase-e.sql`: `students.leaving` (นักเรียนคาดว่าจะลาออก) — ปุ่ม 🚪 ในหน้ารายชื่อนักเรียน + ตัวกรอง · ไม่นับในยอด "มาเรียนแล้ว x/N" หน้าเช็คชื่อ และไม่ขึ้นในรายชื่อคนไม่มาเรียน (แต่ยังสแกนหน้าเช็คชื่อได้ ถ้ามาเรียนวันนั้นนับเป็นคนมา) · **ยังไม่ได้รัน SQL/ยังไม่ push (ธ.ค. 2569)** — `getStudentsForList`/`getStudentsLight` select คอลัมน์นี้ ต้องรัน SQL ก่อน push ไม่งั้นหน้ารายชื่อ/เช็คชื่อพัง
 - `migration-phase-c.sql`: `attendance.location` (สถานที่เรียน) — รายการห้องอยู่ที่ `LEARNING_LOCATIONS` ใน data.jsx · เลือกตอนเช็คชื่อ (บังคับ, จำใน localStorage `attendanceLocation`) · รายงานมีคอลัมน์ + ตัวกรอง + CSV · `getAttendance`/`markAttendance` join students แบบเบา (ไม่ดึง face_descriptors)
 
 ## ระบบสอบ

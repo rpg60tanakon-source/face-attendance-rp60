@@ -60,13 +60,13 @@ const DB = {
   async getStudentsForList() {
     if (!sb) return [];
     return this._all(() => sb.from("students")
-      .select("id, student_code, prefix, first_name, last_name, room, number, photo_url, face_count")
+      .select("id, student_code, prefix, first_name, last_name, room, number, photo_url, face_count, leaving")
       .order("room").order("number").order("id"));
   },
   async getStudentsLight() {
     if (!sb) return [];
     const { data, error } = await sb.from("students")
-      .select("id, student_code, prefix, first_name, last_name, room, number, photo_url")
+      .select("id, student_code, prefix, first_name, last_name, room, number, photo_url, leaving")
       .order("room").order("number");
     if (error) throw error;
     return data;
