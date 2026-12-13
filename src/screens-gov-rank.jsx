@@ -1,5 +1,5 @@
 /* ===== จัดลำดับคะแนนสอบพนักงานราชการ =====
-   กรอกเหมือนตาราง Excel: รหัสสอบ, ชื่อ-นามสกุล, ภาค ก (100), ภาค ข (100), ภาค ค (50) → ลำดับขึ้นเอง
+   กรอกเหมือนตาราง Excel: รหัสสอบ, ชื่อ-นามสกุล, ภาค ก ข ค (คะแนนเต็มกำหนดได้ต่อชุด ค่าเริ่มต้น 100/100/50) → ลำดับขึ้นเอง
    เกณฑ์: คะแนนรวมมาก → ภาค ก มาก → ภาค ข มาก → ภาค ค มาก → รหัสสอบน้อย (สมัครก่อน)
    ข้อมูลเก็บในเบราว์เซอร์เครื่องนี้เท่านั้น (localStorage) — ไม่ขึ้นฐานข้อมูล · สำรอง/ย้ายเครื่องด้วยการส่งออก-นำเข้าไฟล์ */
 
@@ -13,15 +13,21 @@ const govNewRow = () => ({ id: Math.random().toString(36).slice(2), code: "", na
 const govNewSheet = (name) => ({ id: Math.random().toString(36).slice(2), name, rows: [govNewRow()] });
 
 const govNum = (v) => (v === "" || v === null || v === undefined || isNaN(Number(v))) ? null : Number(v);
-const govRowError = (r) => GOV_PARTS
+// คะแนนเต็มของแต่ละภาค กำหนดได้ต่อชุด (sheet.max) — ไม่กำหนด = ค่าเริ่มต้น 100/100/50
+const govParts = (sheet) => GOV_PARTS.map(p => {
+  const m = govNum(sheet && sheet.max && sheet.max[p.key]);
+  return { ...p, max: m !== null && m > 0 ? m : p.max };
+});
+const govFullTotal = (parts) => parts.reduce((s, p) => s + p.max, 0);
+const govRowError = (r, parts = GOV_PARTS) => parts
   .filter(p => r[p.key] !== "" && (govNum(r[p.key]) === null || govNum(r[p.key]) < 0 || govNum(r[p.key]) > p.max))
   .map(p => p.key);
-const govComplete = (r) => GOV_PARTS.every(p => govNum(r[p.key]) !== null) && govRowError(r).length === 0;
+const govComplete = (r, parts = GOV_PARTS) => parts.every(p => govNum(r[p.key]) !== null) && govRowError(r, parts).length === 0;
 const govTotal = (r) => GOV_PARTS.reduce((s, p) => s + (govNum(r[p.key]) || 0), 0);
 
 // เรียงตามเกณฑ์ — คืน Map id → ลำดับ (เฉพาะแถวที่กรอกคะแนนครบ)
-function govRanking(rows) {
-  const done = rows.filter(govComplete);
+function govRanking(rows, parts = GOV_PARTS) {
+  const done = rows.filter(r => govComplete(r, parts));
   done.sort((x, y) =>
     (govTotal(y) - govTotal(x)) ||
     (govNum(y.a) - govNum(x.a)) ||
@@ -59,7 +65,12 @@ function ScreenGovRank({ showToast }) {
   const setRows = (fn) => updateSheet(s => ({ ...s, rows: typeof fn === "function" ? fn(s.rows) : fn }));
   const setCell = (id, key, val) => setRows(rs => rs.map(r => r.id === id ? { ...r, [key]: val } : r));
 
-  const { rank, ordered } = React.useMemo(() => govRanking(rows), [rows]);
+  const parts = govParts(sheet);
+  const fullTotal = govFullTotal(parts);
+  const maxKey = parts.map(p => p.max).join("/");
+  const { rank, ordered } = React.useMemo(() => govRanking(rows, parts), [rows, maxKey]);
+  const setMax = (key, val) => updateSheet(s => ({ ...s, max: { ...(s.max || {}), [key]: val } }));
+  const maxInput = (p) => (sheet.max && sheet.max[p.key] !== undefined) ? sheet.max[p.key] : String(p.max);
   const dupCodes = React.useMemo(() => {
     const seen = {}, dup = new Set();
     rows.forEach(r => { const c = String(r.code).trim(); if (!c) return; if (seen[c]) dup.add(c); seen[c] = true; });
@@ -139,9 +150,9 @@ function ScreenGovRank({ showToast }) {
   };
   const exportCSV = () => {
     const q = (v) => `"${String(v ?? "").replace(/"/g, '""')}"`;
-    const lines = [["ลำดับ", "รหัสสอบ", "ชื่อ-นามสกุล", "ภาค ก (100)", "ภาค ข (100)", "ภาค ค (50)", "รวม (250)"].map(q).join(",")];
+    const lines = [["ลำดับ", "รหัสสอบ", "ชื่อ-นามสกุล", ...parts.map(p => `${p.label} (${p.max})`), `รวม (${fullTotal})`].map(q).join(",")];
     [...ordered, ...rows.filter(r => !rank[r.id] && (r.code || r.name))].forEach(r => {
-      lines.push([rank[r.id] || "", r.code, r.name, r.a, r.b, r.c, govComplete(r) ? govTotal(r) : ""].map(q).join(","));
+      lines.push([rank[r.id] || "", r.code, r.name, r.a, r.b, r.c, govComplete(r, parts) ? govTotal(r) : ""].map(q).join(","));
     });
     download(`ลำดับคะแนน_${sheet.name}.csv`, "﻿" + lines.join("\r\n"), "text/csv;charset=utf-8");
   };
@@ -206,6 +217,17 @@ function ScreenGovRank({ showToast }) {
           <button className="btn btn-ghost btn-sm" onClick={renameSheet}>✏️ เปลี่ยนชื่อ</button>
           <button className="btn btn-ghost btn-sm" style={{ color: "var(--danger)" }} onClick={deleteSheet}>🗑️ ลบชุด</button>
         </div>
+        <div style={{ display: "flex", gap: 12, flexWrap: "wrap", alignItems: "center", marginTop: 12, padding: "10px 12px", borderRadius: 8, background: "var(--surface)" }}>
+          <strong style={{ fontSize: 13 }}>คะแนนเต็มของชุดนี้:</strong>
+          {parts.map(p => (
+            <label key={p.key} style={{ display: "flex", alignItems: "center", gap: 6, fontSize: 13 }}>
+              {p.label}
+              <input className="input" inputMode="decimal" style={{ width: 70, padding: "4px 8px", textAlign: "center" }}
+                value={maxInput(p)} onChange={e => setMax(p.key, e.target.value.replace(/[^\d.]/g, ""))} />
+            </label>
+          ))}
+          <span style={{ fontSize: 13, color: "var(--text-dim)" }}>รวม <strong style={{ color: "var(--primary)" }}>{+fullTotal.toFixed(2)}</strong> คะแนน</span>
+        </div>
         <p style={{ margin: "12px 0 0", fontSize: 12, color: "var(--text-dim)" }}>
           🔒 ข้อมูลเก็บในเบราว์เซอร์ของเครื่องนี้เท่านั้น (ไม่ขึ้นอินเทอร์เน็ต) · บันทึกอัตโนมัติ ·
           ล้างข้อมูลเบราว์เซอร์/ย้ายเครื่องแล้วข้อมูลจะหาย — กด <strong>สำรองข้อมูล</strong> เก็บไฟล์ไว้เสมอ
@@ -239,16 +261,16 @@ function ScreenGovRank({ showToast }) {
                 <th style={govTh}>#</th>
                 <th style={{ ...govTh, width: 120 }}>รหัสสอบ</th>
                 <th style={govTh}>ชื่อ-นามสกุล</th>
-                {GOV_PARTS.map(p => <th key={p.key} style={{ ...govTh, width: 96 }}>{p.label} ({p.max})</th>)}
-                <th style={{ ...govTh, width: 80 }}>รวม (250)</th>
+                {parts.map(p => <th key={p.key} style={{ ...govTh, width: 96 }}>{p.label} ({p.max})</th>)}
+                <th style={{ ...govTh, width: 80 }}>รวม ({fullTotal})</th>
                 <th style={{ ...govTh, width: 72 }}>ลำดับ</th>
                 <th style={{ ...govTh, width: 40 }}></th>
               </tr>
             </thead>
             <tbody>
               {shown.map((r, i) => {
-                const errs = govRowError(r);
-                const complete = govComplete(r);
+                const errs = govRowError(r, parts);
+                const complete = govComplete(r, parts);
                 const rk = rank[r.id];
                 return (
                   <tr key={r.id} style={{ background: rk && rk <= 3 ? "var(--primary-soft)" : undefined }}>
@@ -260,7 +282,7 @@ function ScreenGovRank({ showToast }) {
                     <td style={cellStyle}>
                       <input style={inputStyle(false)} value={r.name} onChange={e => setCell(r.id, "name", e.target.value)} />
                     </td>
-                    {GOV_PARTS.map(p => (
+                    {parts.map(p => (
                       <td key={p.key} style={cellStyle}>
                         <input style={{ ...inputStyle(errs.includes(p.key)), textAlign: "center" }} inputMode="decimal"
                           title={errs.includes(p.key) ? `ต้องอยู่ระหว่าง 0–${p.max}` : ""}
@@ -315,7 +337,7 @@ function ScreenGovRank({ showToast }) {
             <div style={{ textAlign: "center", marginBottom: "6mm", fontSize: "12pt" }}>{sheet.name}</div>
             <table style={{ width: "100%", borderCollapse: "collapse", fontSize: "11pt" }}>
               <thead>
-                <tr>{["ลำดับ", "รหัสสอบ", "ชื่อ-นามสกุล", "ภาค ก", "ภาค ข", "ภาค ค", "รวม"].map(h =>
+                <tr>{["ลำดับ", "รหัสสอบ", "ชื่อ-นามสกุล", ...parts.map(p => `${p.label} (${p.max})`), `รวม (${fullTotal})`].map(h =>
                   <th key={h} style={govPrintCell}>{h}</th>)}</tr>
               </thead>
               <tbody>
@@ -324,7 +346,7 @@ function ScreenGovRank({ showToast }) {
                     <td style={{ ...govPrintCell, textAlign: "center" }}>{rank[r.id]}</td>
                     <td style={govPrintCell}>{r.code}</td>
                     <td style={govPrintCell}>{r.name}</td>
-                    {GOV_PARTS.map(p => <td key={p.key} style={{ ...govPrintCell, textAlign: "center" }}>{r[p.key]}</td>)}
+                    {parts.map(p => <td key={p.key} style={{ ...govPrintCell, textAlign: "center" }}>{r[p.key]}</td>)}
                     <td style={{ ...govPrintCell, textAlign: "center", fontWeight: 700 }}>{+govTotal(r).toFixed(2)}</td>
                   </tr>
                 ))}
