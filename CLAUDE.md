@@ -108,10 +108,11 @@
 - ผู้ใช้ตัดสินใจ: ยังไม่จ่ายเงิน · ถ้าจำเป็นค่อยอัปเกรด Personal $9/เดือน (1,000 เครดิต)
 
 ## 📦 รายการรออัปขึ้นเว็บ (ผู้ใช้จะสั่งอัปทีเดียว — ห้าม push จนกว่าผู้ใช้สั่ง)
-- commit ในเครื่องที่ยังไม่ push: ดู `git log origin/main..HEAD`
+- งานที่รออัปอยู่ใน **branch `pending`** บน GitHub (ไม่ใช่ main → Netlify ไม่ deploy) ดูด้วย `git log origin/main..origin/pending`
+- เครื่องใหม่: `git fetch` แล้ว `git checkout pending` ทำงานต่อบน pending แล้ว push เข้า pending ได้ (commit ใส่ `[skip netlify]` กันพลาด)
+- ตอนผู้ใช้สั่งอัป: รัน SQL ที่ค้าง → `git checkout main && git pull && git merge --ff-only pending && git push` → ลบ branch: `git push origin --delete pending` และ `git branch -d pending`
 1. นักเรียนคาดว่าจะลาออก (`students.leaving`) — **ต้องให้ผู้ใช้รัน `migration-phase-e.sql` ใน Supabase ก่อน push** แล้วค่อย push
 - ก่อนอัป: เช็คว่ายังมีอะไรเพิ่มในรายการนี้ → ยืนยัน SQL → push ครั้งเดียว (15 เครดิต) → ลบรายการที่อัปแล้วออกจากหัวข้อนี้
-- ⚠️ ถ้าย้ายไปเครื่องอื่นก่อนอัป: commit ที่ยังไม่ push อยู่แค่เครื่องบ้าน (`C:\Users\resistance\Documents\face-attendance-rp60`) — เครื่องอื่นจะไม่เห็น
 
 ## งานค้าง / ไอเดียถัดไป
 - (ทำแล้ว ธ.ค. 2569) `DB._all` แบ่งหน้าเกิน 1000 แถว (ผลสอบ/รายงาน/getYears) · ผลสอบโหลดตามปี + คำตอบรายข้อโหลดตอนเปิดดู (`getExamResult`) · ป้าย "สอบครั้งที่ N" (วิชา+ห้อง+เลขที่+ชื่อ normalize ด.ช./ด.ญ./น.ส.) + คอลัมน์ CSV · หน้าเข้าสอบโหลดรายการเบา `getExamSubjectList` + ข้อสอบเฉพาะวิชาที่เลือก `getExamSubject` · หน้ารายชื่อ `getStudentsForList` (face_count) · OMR: ไม่พบเลขประจำตัว → ครูพิมพ์ชื่อ/ห้อง/เลขที่เองได้
