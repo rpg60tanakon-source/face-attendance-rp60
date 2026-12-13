@@ -89,6 +89,43 @@ function ScreenReports({ showToast }) {
     return arr;
   }, [filtered, sortBy]);
 
+  // ---- รายชื่อคนที่ไม่มาเรียน: นักเรียนในห้องที่ยังไม่มีบันทึกเช็คชื่อ (วันที่ + วิชาที่เลือก) ----
+  const [absentOpen, setAbsentOpen] = React.useState(false);
+  const [absentLoading, setAbsentLoading] = React.useState(false);
+  const [allStudents, setAllStudents] = React.useState(null);
+  const normRoomKey = s => (s || "").replace(/[\s.]/g, "");
+  const openAbsent = async () => {
+    if (!filterDate) { showToast("กรุณาเลือกวันที่ก่อน", "error"); return; }
+    setAbsentOpen(true);
+    if (allStudents) return;
+    setAbsentLoading(true);
+    try { setAllStudents(await DB.getStudentsLight()); }
+    catch (e) { showToast("โหลดรายชื่อนักเรียนไม่สำเร็จ", "error"); }
+    setAbsentLoading(false);
+  };
+  const absentGroups = React.useMemo(() => {
+    if (!allStudents) return [];
+    // ห้องที่ตรวจ: ห้องที่เลือก หรือทุกห้องที่มีคนเช็คชื่อในวัน/วิชานี้
+    const targetRooms = filterRoom ? [filterRoom] : rooms;
+    const present = new Set(attendance.map(a => a.student_id || a.students?.id));
+    return targetRooms.map(room => {
+      const inRoom = allStudents.filter(s => normRoomKey(s.room) === normRoomKey(room));
+      const absent = inRoom.filter(s => !present.has(s.id)).sort((a, b) => (a.number || 0) - (b.number || 0));
+      return { room, total: inRoom.length, absent };
+    });
+  }, [allStudents, attendance, filterRoom, rooms]);
+  const absentCount = absentGroups.reduce((s, g) => s + g.absent.length, 0);
+  const subjectName = (subjects.find(s => String(s.id) === String(filterSubject)) || {}).subject_name || "ทุกวิชา";
+  const exportAbsentCSV = () => {
+    const lines = [["ปีการศึกษา", "วันที่", "รายวิชา", "ห้อง", "เลขที่", "รหัสนักเรียน", "ชื่อ-นามสกุล"].join(",")];
+    absentGroups.forEach(g => g.absent.forEach(s => lines.push([filterYear, filterDate, subjectName, g.room, s.number || "", s.student_code || "",
+      `${s.prefix || ""}${s.first_name || ""} ${s.last_name || ""}`].map(c => `"${String(c).replace(/"/g, '""')}"`).join(","))));
+    const url = URL.createObjectURL(new Blob(["﻿" + lines.join("\n")], { type: "text/csv;charset=utf-8;" }));
+    const a = document.createElement("a");
+    a.href = url; a.download = `ไม่มาเรียน_${filterDate}.csv`; a.click();
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+  };
+
   const handleExportCSV = () => {
     if (filtered.length === 0) {
       showToast("ไม่มีข้อมูลให้ดาวน์โหลด", "error");
@@ -128,11 +165,62 @@ function ScreenReports({ showToast }) {
         title="รายงานการเข้าเรียน"
         subtitle="ดูสถิติและประวัติการเช็คชื่อ"
         actions={
-          <button className="btn btn-accent" onClick={handleExportCSV}>
-            📥 ดาวน์โหลด CSV
-          </button>
+          <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
+            <button className="btn btn-primary" onClick={openAbsent}>
+              🙋 รายชื่อคนไม่มาเรียน
+            </button>
+            <button className="btn btn-accent" onClick={handleExportCSV}>
+              📥 ดาวน์โหลด CSV
+            </button>
+          </div>
         }
       />
+
+      <Modal open={absentOpen} onClose={() => setAbsentOpen(false)} title="รายชื่อคนไม่มาเรียน" wide>
+        <p style={{ marginTop: 0, fontSize: 13, color: "var(--text-dim)" }}>
+          วันที่ <strong>{filterDate}</strong> · วิชา <strong>{subjectName}</strong> · {filterRoom ? <>ห้อง <strong>{filterRoom}</strong></> : "ทุกห้องที่มีการเช็คชื่อวันนี้"}
+          {!filterSubject && <><br />⚠️ ยังไม่ได้เลือกวิชา — รายชื่อนี้คือคนที่ไม่ได้เช็คชื่อ <strong>วิชาใดเลย</strong> ในวันนั้น</>}
+        </p>
+        {absentLoading ? <LoadingSpinner /> : absentGroups.length === 0 ? (
+          <p style={{ textAlign: "center", color: "var(--text-dim)", padding: 20 }}>ไม่มีการเช็คชื่อในวัน/วิชานี้ จึงไม่รู้ว่าเป็นห้องไหน — เลือกวันที่และวิชาที่มีการเช็คชื่อ</p>
+        ) : (
+          <>
+            {absentGroups.map(g => (
+              <div key={g.room} style={{ marginBottom: 16 }}>
+                <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", padding: "8px 12px", borderRadius: 8, background: "var(--surface)", fontWeight: 700 }}>
+                  <span>🏫 {g.room}</span>
+                  <span style={{ fontSize: 13 }}>
+                    มา <span style={{ color: "var(--success)" }}>{g.total - g.absent.length}</span> / {g.total} คน ·
+                    ไม่มา <span style={{ color: "var(--danger)" }}>{g.absent.length}</span> คน
+                  </span>
+                </div>
+                {g.absent.length === 0 ? (
+                  <p style={{ margin: "8px 12px", color: "var(--success)", fontSize: 14 }}>✓ มาครบทุกคน</p>
+                ) : (
+                  <table style={{ width: "100%", borderCollapse: "collapse", fontSize: 14 }}>
+                    <tbody>
+                      {g.absent.map(s => (
+                        <tr key={s.id} style={{ borderBottom: "1px solid var(--border)" }}>
+                          <td style={{ ...rTdStyle, width: 60 }}>เลขที่ {s.number || "-"}</td>
+                          <td style={{ ...rTdStyle, width: 80 }} className="mono">{s.student_code}</td>
+                          <td style={rTdStyle}>{s.prefix}{s.first_name} {s.last_name}</td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                )}
+              </div>
+            ))}
+            <div style={{ display: "flex", gap: 8, justifyContent: "space-between", alignItems: "center", marginTop: 8 }}>
+              <span style={{ fontSize: 13, color: "var(--text-dim)" }}>ไม่มาเรียนรวม {absentCount} คน</span>
+              <div style={{ display: "flex", gap: 8 }}>
+                <button className="btn btn-ghost" onClick={() => setAbsentOpen(false)}>ปิด</button>
+                <button className="btn btn-accent" disabled={!absentCount} onClick={exportAbsentCSV}>📥 ดาวน์โหลด CSV</button>
+              </div>
+            </div>
+          </>
+        )}
+      </Modal>
 
       {/* Filters */}
       <Card style={{ marginBottom: 20 }}>
