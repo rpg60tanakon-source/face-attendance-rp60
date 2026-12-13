@@ -21,9 +21,11 @@ function ScreenStudents({ onNavigate, showToast, isAdmin, requireAdmin }) {
     try {
       await DB.loadCurrentYear();
       setYearInput(DB.currentYear());
-      const [s, r] = await Promise.all([DB.getStudents(), DB.getRooms()]);
+      // รายชื่อแบบเบา (ไม่โหลดข้อมูลใบหน้า) — ห้องดึงจากรายชื่อเลย
+      const s = await DB.getStudentsForList();
       setStudents(s);
-      setRooms(r);
+      setRooms([...new Set(s.map(x => x.room).filter(Boolean))]
+        .sort((a, b) => a.localeCompare(b, "th", { numeric: true })));
     } catch (e) { showToast("โหลดข้อมูลไม่สำเร็จ", "error"); }
     setLoading(false);
   };
@@ -229,11 +231,11 @@ function ScreenStudents({ onNavigate, showToast, isAdmin, requireAdmin }) {
                   <td style={tdStyle}>{s.number}</td>
                   <td style={tdStyle}>
                     <span className="chip" style={{
-                      background: s.face_descriptors?.length > 0 ? "var(--success-soft)" : "var(--danger-soft)",
-                      color: s.face_descriptors?.length > 0 ? "var(--success)" : "var(--danger)",
-                      borderColor: s.face_descriptors?.length > 0 ? "rgba(74,222,128,0.3)" : "rgba(255,107,138,0.3)",
+                      background: s.face_count > 0 ? "var(--success-soft)" : "var(--danger-soft)",
+                      color: s.face_count > 0 ? "var(--success)" : "var(--danger)",
+                      borderColor: s.face_count > 0 ? "rgba(74,222,128,0.3)" : "rgba(255,107,138,0.3)",
                     }}>
-                      {s.face_descriptors?.length > 0 ? `✓ ${s.face_descriptors.length} รูป` : "✗ ยังไม่มี"}
+                      {s.face_count > 0 ? `✓ ${s.face_count} รูป` : "✗ ยังไม่มี"}
                     </span>
                   </td>
                   <td style={tdStyle}>

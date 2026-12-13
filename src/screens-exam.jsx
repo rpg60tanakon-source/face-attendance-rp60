@@ -24,11 +24,13 @@ function ScreenExam({ showToast }) {
       const builtIn = window.EXAM_SUBJECTS_BUILTIN || [];
       DB.loadCurrentYear();
       try {
-        const rows = await DB.getExamSubjects();
+        const rows = await DB.getExamSubjectList();
         const fromDb = rows.map(r => ({
           id: r.id, code: r.code, name: r.name,
           durationMinutes: r.duration_minutes,
-          rooms: r.rooms || {}, questions: r.questions || [],
+          rooms: r.rooms || {}, hideScore: !!r.hide_score,
+          questionCount: r.question_count || 0,
+          questions: null, // โหลดตอนเลือกวิชา
         }));
         setSubjects([...builtIn, ...fromDb]);
       } catch (e) {
@@ -39,7 +41,22 @@ function ScreenExam({ showToast }) {
     })();
   }, []);
 
-  const questions = subject ? subject.questions : [];
+  const questions = (subject && subject.questions) || [];
+  const [openingSubject, setOpeningSubject] = React.useState(false);
+
+  // เลือกวิชา — วิชาจากฐานข้อมูลโหลดตัวข้อสอบตอนนี้ (ไม่โหลดทุกวิชาตั้งแต่แรก)
+  const chooseSubject = async (s) => {
+    if (s.questions) { setSubject(s); setStage("room"); return; }
+    setOpeningSubject(true);
+    try {
+      const full = await DB.getExamSubject(s.id);
+      setSubject({ ...s, questions: full.questions || [] });
+      setStage("room");
+    } catch (e) {
+      showToast("โหลดข้อสอบไม่สำเร็จ: " + (e.message || ""), "error");
+    }
+    setOpeningSubject(false);
+  };
   // ห้องและรหัสผ่านมาจากวิชาที่เลือก (แต่ละวิชามีห้องของตัวเอง)
   const roomPasswords = subject ? (subject.rooms || {}) : {};
   const rooms = Object.keys(roomPasswords);
@@ -303,14 +320,14 @@ function ScreenExam({ showToast }) {
           ) : (
             <div style={{ display: "flex", flexDirection: "column", gap: 12 }}>
               {subjects.map(s => (
-                <button key={s.id} className="btn btn-ghost"
+                <button key={s.id} className="btn btn-ghost" disabled={openingSubject}
                   style={{ height: "auto", padding: "16px 18px", justifyContent: "flex-start", textAlign: "left" }}
-                  onClick={() => { setSubject(s); setStage("room"); }}>
+                  onClick={() => chooseSubject(s)}>
                   <span style={{ fontSize: 28, marginRight: 12 }}>📚</span>
                   <span style={{ display: "flex", flexDirection: "column", gap: 4 }}>
                     <span style={{ fontWeight: 600, fontSize: 15 }}>{s.name}</span>
                     <span style={{ fontSize: 12, color: "var(--text-dim)" }}>
-                      {s.code} · {s.questions.length} ข้อ · {s.durationMinutes || 60} นาที
+                      {s.code} · {s.questions ? s.questions.length : s.questionCount} ข้อ · {s.durationMinutes || 60} นาที
                     </span>
                     <span style={{ fontSize: 12, color: "var(--accent)" }}>
                       🏫 {Object.keys(s.rooms || {}).join(", ") || "ยังไม่กำหนดห้อง"}
@@ -552,10 +569,11 @@ function ScreenExam({ showToast }) {
     const pct = Math.round((result.score / result.total) * 100);
     const passed = pct >= 50;
     const pending = result.needs_grading;
+    const hidden = !!(subject && subject.hideScore); // โหมดไม่แจ้งคะแนน
     return (
       <div className="page-enter" style={{ maxWidth: 560, margin: "0 auto", padding: "40px 20px" }}>
         <Card style={{ textAlign: "center" }}>
-          <div style={{ fontSize: 64, marginBottom: 8 }}>{pending ? "📝" : passed ? "🎉" : "📄"}</div>
+          <div style={{ fontSize: 64, marginBottom: 8 }}>{hidden ? "✅" : pending ? "📝" : passed ? "🎉" : "📄"}</div>
           <h2 style={{ margin: "0 0 4px" }}>ส่งข้อสอบเรียบร้อย</h2>
           <p style={{ color: "var(--text-dim)", margin: "0 0 4px", fontSize: 13 }}>
             {result.subject_code} - {result.subject_name}
@@ -565,7 +583,15 @@ function ScreenExam({ showToast }) {
             {result.auto && <span style={{ color: "var(--warn)" }}> (หมดเวลา)</span>}
           </p>
 
-          {pending ? (
+          {hidden ? (
+            <div style={{
+              padding: "12px 16px", borderRadius: 12, marginBottom: 16,
+              background: "var(--success-soft)", border: "1px solid rgba(74,222,128,0.3)",
+              fontSize: 15, fontWeight: 600, color: "var(--success)",
+            }}>
+              ✓ ส่งคำตอบเรียบร้อยแล้ว — ครูจะแจ้งผลภายหลัง
+            </div>
+          ) : pending ? (
             <>
               <div style={{
                 padding: "12px 16px", borderRadius: 12, marginBottom: 16,

@@ -17,6 +17,17 @@ const LEARNING_LOCATIONS = [
 ];
 
 const DB = {
+  // ดึงทุกแถว — Supabase คืนได้ครั้งละไม่เกิน 1000 แถว จึงแบ่งหน้า (query ต้องเรียงลำดับคงที่)
+  async _all(makeQuery) {
+    const out = [];
+    for (let from = 0; ; from += 1000) {
+      const { data, error } = await makeQuery().range(from, from + 999);
+      if (error) throw error;
+      out.push(...data);
+      if (data.length < 1000) return out;
+    }
+  },
+
   isConfigured() { return SUPABASE_CONFIGURED; },
 
   // ---------- ปีการศึกษา (app_settings) ----------
@@ -45,6 +56,13 @@ const DB = {
     return data;
   },
   // รายชื่อแบบเบา (ไม่มีข้อมูลใบหน้า ~13KB/คน) — ใช้แสดงชื่อ/รูป/รายการห้อง
+  // หน้ารายชื่อนักเรียน: ไม่มีข้อมูลใบหน้า มีแค่จำนวนรูป (face_count คอลัมน์คำนวณ — migration-phase-d)
+  async getStudentsForList() {
+    if (!sb) return [];
+    return this._all(() => sb.from("students")
+      .select("id, student_code, prefix, first_name, last_name, room, number, photo_url, face_count")
+      .order("room").order("number").order("id"));
+  },
   async getStudentsLight() {
     if (!sb) return [];
     const { data, error } = await sb.from("students")
@@ -139,15 +157,14 @@ const DB = {
   // ---------- Attendance ----------
   async getAttendance(filters = {}) {
     if (!sb) return [];
-    let q = sb.from("attendance").select("*, students(id, student_code, prefix, first_name, last_name, room, number, photo_url), subjects(*)");
-    if (filters.date) q = q.eq("check_date", filters.date);
-    if (filters.year) q = q.eq("academic_year", filters.year);
-    if (filters.subject_id) q = q.eq("subject_id", filters.subject_id);
-    if (filters.student_id) q = q.eq("student_id", filters.student_id);
-    q = q.order("check_time", { ascending: false });
-    const { data, error } = await q;
-    if (error) throw error;
-    return data;
+    return this._all(() => {
+      let q = sb.from("attendance").select("*, students(id, student_code, prefix, first_name, last_name, room, number, photo_url), subjects(*)");
+      if (filters.date) q = q.eq("check_date", filters.date);
+      if (filters.year) q = q.eq("academic_year", filters.year);
+      if (filters.subject_id) q = q.eq("subject_id", filters.subject_id);
+      if (filters.student_id) q = q.eq("student_id", filters.student_id);
+      return q.order("check_time", { ascending: false }).order("id");
+    });
   },
   async markAttendance(record) {
     if (!sb) throw new Error("กรุณาตั้งค่า Supabase ก่อน");
@@ -180,19 +197,39 @@ const DB = {
     if (error) throw error;
     return data[0] || null;
   },
+  // รายการผลสอบ (ไม่มีคำตอบรายข้อ — โหลดเพิ่มตอนเปิดดูด้วย getExamResult)
   async getExamResults(filters = {}) {
     if (!sb) return [];
-    let q = sb.from("exam_results").select("*");
-    if (filters.room) q = q.eq("room", filters.room);
-    if (filters.date) q = q.eq("exam_date", filters.date);
-    if (filters.year) q = q.eq("academic_year", filters.year);
-    q = q.order("submitted_at", { ascending: false });
-    const { data, error } = await q;
+    return this._all(() => {
+      let q = sb.from("exam_results").select("id, subject_code, subject_name, room, student_name, student_number, score, total, violations, time_used_seconds, exam_date, submitted_at, academic_year, auto_score, needs_grading, graded");
+      if (filters.room) q = q.eq("room", filters.room);
+      if (filters.date) q = q.eq("exam_date", filters.date);
+      if (filters.year) q = q.eq("academic_year", filters.year);
+      return q.order("submitted_at", { ascending: false }).order("id");
+    });
+  },
+  async getExamResult(id) {
+    if (!sb) return null;
+    const { data, error } = await sb.from("exam_results").select("*").eq("id", id).single();
     if (error) throw error;
     return data;
   },
 
   // ---------- Exam Subjects (วิชาสอบที่อัปโหลดผ่านเว็บ) ----------
+  // หน้าเข้าสอบ: รายการวิชาแบบเบา (ไม่มีตัวข้อสอบ) แล้วค่อยโหลดข้อสอบเฉพาะวิชาที่เลือก
+  async getExamSubjectList() {
+    if (!sb) return [];
+    const { data, error } = await sb.from("exam_subjects")
+      .select("id, code, name, duration_minutes, rooms, hide_score, question_count").order("code");
+    if (error) throw error;
+    return data;
+  },
+  async getExamSubject(id) {
+    if (!sb) return null;
+    const { data, error } = await sb.from("exam_subjects").select("*").eq("id", id).single();
+    if (error) throw error;
+    return data;
+  },
   async getExamSubjects() {
     if (!sb) return [];
     const { data, error } = await sb.from("exam_subjects").select("*").order("code");
@@ -265,8 +302,7 @@ const DB = {
   // รายชื่อปีการศึกษาที่มีข้อมูล (จากตาราง attendance หรือ exam_results)
   async getYears(table) {
     if (!sb) return [];
-    const { data, error } = await sb.from(table).select("academic_year");
-    if (error) throw error;
+    const data = await this._all(() => sb.from(table).select("academic_year").order("id"));
     return [...new Set((data || []).map(d => d.academic_year).filter(Boolean))].sort().reverse();
   }
 };

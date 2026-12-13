@@ -170,6 +170,8 @@ function OmrScanner({ subject, showToast }) {
   const [overrides, setOverrides] = React.useState({});
   const [code, setCode] = React.useState("");
   const [student, setStudent] = React.useState(undefined); // undefined = ยังไม่ค้น, null = ไม่พบ
+  // ไม่พบเลขประจำตัวในระบบ → ครูพิมพ์ชื่อ/ห้อง/เลขที่เอง (ไม่ต้องลงทะเบียนนักเรียนก่อน)
+  const [manual, setManual] = React.useState({ name: "", room: "", number: "" });
   const [saving, setSaving] = React.useState(false);
   const [savedKey, setSavedKey] = React.useState(null); // บันทึกแล้ว (ผูกกับเลขประจำตัว+คะแนน ณ ตอนบันทึก)
   const videoRef = React.useRef(null);
@@ -197,6 +199,7 @@ function OmrScanner({ subject, showToast }) {
     shotRef.current = canvas;
     setResult(r);
     setOverrides({});
+    setManual(m => ({ name: "", room: m.room, number: "" })); // ห้องมักเหมือนแผ่นก่อน
     setSavedKey(null);
     setCode(r.code);
     setMode("result");
@@ -277,20 +280,25 @@ function OmrScanner({ subject, showToast }) {
   const correct = choiceQs.filter(({ q, i }) => finalAnswers[i] && finalAnswers[i].choice === q.answer).length;
   const needCheck = finalAnswers.filter(a => a.type === "choice" && a.status !== "ok" && !a.edited).length;
   const textPoints = questions.filter(q => q.type === "text").reduce((s, q) => s + (q.points || 1), 0);
-  const saveKey = `${code}|${JSON.stringify(finalAnswers.map(a => a.choice || ""))}`;
+  // ผู้สอบของแผ่นนี้: จากระบบ หรือที่ครูพิมพ์เอง
+  const manualOk = manual.name.trim() && manual.room.trim() && parseInt(manual.number) > 0;
+  const who = student
+    ? { name: `${student.prefix}${student.first_name} ${student.last_name}`, room: student.room, number: student.number }
+    : manualOk ? { name: manual.name.trim(), room: manual.room.trim(), number: parseInt(manual.number) } : null;
+  const saveKey = `${code}|${who ? who.name + who.room + who.number : ""}|${JSON.stringify(finalAnswers.map(a => a.choice || ""))}`;
   const isSaved = savedKey === saveKey;
 
   // บันทึกลงผลสอบ (รูปแบบเดียวกับสอบออนไลน์) — ถ้ามีผลเดิมของนักเรียนคนนี้ ถามก่อนบันทึกทับ
   const handleSave = async () => {
-    if (!student) return;
+    if (!who) return;
     if (needCheck > 0 && !confirm(`ยังมี ${needCheck} ข้อสีเหลืองที่ยังไม่ได้ตรวจ (จะนับเป็นตอบผิด/ไม่ได้ตอบ) — บันทึกเลยหรือไม่?`)) return;
     const answers = {};
     finalAnswers.forEach((a, i) => { if (a.type === "choice" && a.choice) answers[i] = a.choice; });
     const hasText = textPoints > 0;
     const record = {
       subject_code: subject.code, subject_name: subject.name,
-      room: student.room, student_name: `${student.prefix}${student.first_name} ${student.last_name}`,
-      student_number: student.number,
+      room: who.room, student_name: who.name,
+      student_number: who.number,
       score: correct, total: choiceQs.length + textPoints, auto_score: correct,
       needs_grading: hasText, graded: !hasText,
       answers, violations: 0, academic_year: DB.currentYear(),
@@ -403,14 +411,25 @@ function OmrScanner({ subject, showToast }) {
               onChange={e => setCode(e.target.value.replace(/\D/g, ""))} />
           </div>
           <div style={{ flex: 1, minWidth: 180, fontSize: 15 }}>
-            {student === undefined && <span style={{ color: "#b45309" }}>อ่านเลขประจำตัวไม่ครบ — พิมพ์แก้ในช่องซ้าย</span>}
-            {student === null && <span style={{ color: "var(--danger)" }}>ไม่พบนักเรียนรหัส {code}</span>}
+            {student === undefined && <span style={{ color: "#b45309" }}>อ่านเลขประจำตัวไม่ครบ — พิมพ์แก้ในช่องซ้าย หรือกรอกชื่อด้านล่าง</span>}
+            {student === null && <span style={{ color: "var(--danger)" }}>ไม่พบนักเรียนรหัส {code} — กรอกชื่อด้านล่างได้</span>}
             {student && <span><strong>{student.prefix}{student.first_name} {student.last_name}</strong> · {student.room} เลขที่ {student.number}</span>}
           </div>
           <div style={{ fontSize: 32, fontWeight: 700, color: "var(--primary)" }}>
             {correct}<span style={{ fontSize: 18, color: "var(--text-dim)" }}> / {choiceQs.length}</span>
           </div>
         </div>
+        {!student && (
+          <div style={{ display: "flex", gap: 8, flexWrap: "wrap", marginTop: 12, padding: 12, borderRadius: 10, background: "var(--surface)", border: "1px solid var(--border)" }}>
+            <div style={{ width: "100%", fontSize: 13, color: "var(--text-dim)" }}>ผู้สอบที่ไม่มีในระบบ — พิมพ์ข้อมูลเอง</div>
+            <input className="input" style={{ flex: 2, minWidth: 180 }} placeholder="ชื่อ-นามสกุล" value={manual.name}
+              onChange={e => setManual(m => ({ ...m, name: e.target.value }))} />
+            <input className="input" style={{ flex: 1, minWidth: 90 }} placeholder="ห้อง เช่น ม.4/1" value={manual.room}
+              onChange={e => setManual(m => ({ ...m, room: e.target.value }))} />
+            <input className="input" style={{ width: 80 }} placeholder="เลขที่" inputMode="numeric" value={manual.number}
+              onChange={e => setManual(m => ({ ...m, number: e.target.value.replace(/\D/g, "") }))} />
+          </div>
+        )}
         {needCheck > 0 && (
           <p style={{ margin: "12px 0 0", padding: "8px 12px", borderRadius: 8, background: "#fef9c3", color: "#854d0e", fontSize: 14 }}>
             มี {needCheck} ข้อที่ระบบไม่แน่ใจ (ช่องสีเหลือง) — ดูกระดาษแล้วเลือกคำตอบให้ถูกต้อง
@@ -423,13 +442,13 @@ function OmrScanner({ subject, showToast }) {
           </p>
         )}
         <div style={{ display: "flex", gap: 8, flexWrap: "wrap", marginTop: 12 }}>
-          <button className="btn btn-accent" onClick={handleSave} disabled={!student || saving || isSaved}
-            title={!student ? "ต้องมีเลขประจำตัวที่ตรงกับนักเรียนในระบบก่อน" : ""}>
+          <button className="btn btn-accent" onClick={handleSave} disabled={!who || saving || isSaved}
+            title={!who ? "ต้องมีเลขประจำตัวที่ตรงกับนักเรียนในระบบ หรือกรอกชื่อ ห้อง เลขที่ ให้ครบ" : ""}>
             <i className={`fa-solid ${isSaved ? "fa-check" : "fa-floppy-disk"}`} />
             {saving ? " กำลังบันทึก..." : isSaved ? " บันทึกแล้ว" : " บันทึกคะแนน"}
           </button>
           <button className="btn btn-primary" onClick={() => {
-            if (!isSaved && student && !confirm("ยังไม่ได้บันทึกคะแนนแผ่นนี้ — สแกนแผ่นถัดไปเลยหรือไม่?")) return;
+            if (!isSaved && who && !confirm("ยังไม่ได้บันทึกคะแนนแผ่นนี้ — สแกนแผ่นถัดไปเลยหรือไม่?")) return;
             startCamera();
           }}><i className="fa-solid fa-camera" /> สแกนแผ่นถัดไป</button>
           {filePicker}

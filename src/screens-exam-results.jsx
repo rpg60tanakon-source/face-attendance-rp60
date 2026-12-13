@@ -20,10 +20,13 @@ function ScreenExamResults({ showToast }) {
     return s ? s.questions : [];
   };
 
-  // เปิด modal ตรวจ/ดูคำตอบ — โหลดคะแนนอัตนัยที่เคยให้ไว้
-  const openDetail = (r) => {
-    setGradeScores(r.manual_scores || {});
-    setDetail(r);
+  // เปิด modal ตรวจ/ดูคำตอบ — โหลดคำตอบรายข้อ + คะแนนอัตนัยที่เคยให้ไว้ (รายการไม่ได้โหลดมาเพื่อให้เบา)
+  const openDetail = async (r) => {
+    try {
+      const full = await DB.getExamResult(r.id);
+      setGradeScores(full.manual_scores || {});
+      setDetail(full);
+    } catch (e) { showToast("โหลดคำตอบไม่สำเร็จ: " + (e.message || ""), "error"); }
   };
 
   // บันทึกผลการตรวจข้ออัตนัย
@@ -50,15 +53,23 @@ function ScreenExamResults({ showToast }) {
     setGrading(false);
   };
 
+  const [yearList, setYearList] = React.useState([]);
+
+  // โหลดผลสอบของปีที่เลือก (ทุกแถว แบ่งหน้าแล้ว — ไม่ติด 1000 แถว)
+  const loadResults = async (year) => {
+    try {
+      setResults(await DB.getExamResults(year ? { year } : {}));
+    } catch (e) {
+      showToast("โหลดผลสอบไม่สำเร็จ: " + (e.message || ""), "error");
+    }
+  };
+
   const loadData = async () => {
     setLoading(true);
     await DB.loadCurrentYear();
     // โหลดผลสอบ (สำคัญที่สุด) — แยกจากการโหลดวิชา เพื่อไม่ให้พังตามกัน
-    try {
-      setResults(await DB.getExamResults());
-    } catch (e) {
-      showToast("โหลดผลสอบไม่สำเร็จ: " + (e.message || ""), "error");
-    }
+    await loadResults(filterYear);
+    try { setYearList(await DB.getYears("exam_results")); } catch (e) { /* ใช้ปีจากข้อมูลที่โหลดแทน */ }
     // โหลดรายการวิชา (ใช้แค่ตอนดูเฉลยรายข้อ) — ถ้าล้มเหลวยังแสดงผลสอบได้ตามปกติ
     try {
       const dbSubs = await DB.getExamSubjects();
@@ -98,6 +109,11 @@ function ScreenExamResults({ showToast }) {
   };
 
   React.useEffect(() => { loadData(); }, []);
+  const firstYear = React.useRef(true);
+  React.useEffect(() => {
+    if (firstYear.current) { firstYear.current = false; return; }
+    setLoading(true); loadResults(filterYear).then(() => setLoading(false));
+  }, [filterYear]);
 
   const rooms = React.useMemo(() => {
     const fromData = results.map(r => r.room).filter(Boolean);
@@ -115,9 +131,26 @@ function ScreenExamResults({ showToast }) {
   }, [results]);
 
   const years = React.useMemo(() => {
-    const list = [...new Set(results.map(r => r.academic_year).filter(Boolean))].sort().reverse();
+    const list = [...new Set([...yearList, ...results.map(r => r.academic_year)].filter(Boolean))].sort().reverse();
     if (!list.includes(DB.currentYear())) list.unshift(DB.currentYear());
     return list;
+  }, [results, yearList]);
+
+  // สอบครั้งที่เท่าไหร่: วิชา + ห้อง + เลขที่ + ชื่อ (ไม่สนช่องว่าง/จุด/คำนำหน้าแบบย่อ) เรียงตามเวลาส่ง
+  const attempts = React.useMemo(() => {
+    const normName = (n) => (n || "").replace(/[\s.]/g, "")
+      .replace(/^ดช/, "เด็กชาย").replace(/^ดญ/, "เด็กหญิง").replace(/^นส/, "นางสาว");
+    const groups = {};
+    results.forEach(r => {
+      const k = [r.subject_code, r.room, r.student_number, normName(r.student_name)].join("|");
+      (groups[k] = groups[k] || []).push(r);
+    });
+    const map = {};
+    Object.values(groups).forEach(g => {
+      g.sort((a, b) => (a.submitted_at || "").localeCompare(b.submitted_at || ""));
+      g.forEach((r, i) => { map[r.id] = { n: i + 1, of: g.length }; });
+    });
+    return map;
   }, [results]);
 
   const filtered = React.useMemo(() => {
@@ -181,11 +214,12 @@ function ScreenExamResults({ showToast }) {
 
   const handleExportCSV = () => {
     if (sorted.length === 0) { showToast("ไม่มีข้อมูลให้ดาวน์โหลด", "error"); return; }
-    const headers = ["ปีการศึกษา", "วิชา", "ห้อง", "เลขที่", "ชื่อ-นามสกุล", "คะแนน", "เต็ม", "เปอร์เซ็นต์", "เวลาที่ใช้", "ออกจากหน้าสอบ(ครั้ง)", "วันที่สอบ", "เวลาส่ง"];
+    const headers = ["ปีการศึกษา", "วิชา", "ห้อง", "เลขที่", "ชื่อ-นามสกุล", "สอบครั้งที่", "คะแนน", "เต็ม", "เปอร์เซ็นต์", "เวลาที่ใช้", "ออกจากหน้าสอบ(ครั้ง)", "วันที่สอบ", "เวลาส่ง"];
     const rows = sorted.map(r => [
       r.academic_year || "",
       `${r.subject_code || ""} ${r.subject_name || ""}`.trim(),
       r.room, r.student_number || "", r.student_name,
+      (attempts[r.id] || {}).n || 1,
       r.score, r.total, ((r.score / r.total) * 100).toFixed(1) + "%",
       fmtTime(r.time_used_seconds), r.violations || 0,
       r.exam_date || "",
@@ -333,7 +367,18 @@ function ScreenExamResults({ showToast }) {
                       </td>
                       <td style={exTdStyle}>{r.room}</td>
                       <td style={exTdStyle}>{r.student_number}</td>
-                      <td style={exTdStyle}>{r.student_name}</td>
+                      <td style={exTdStyle}>
+                        {r.student_name}
+                        {attempts[r.id] && attempts[r.id].of > 1 && (
+                          <div>
+                            <span className="chip" style={attempts[r.id].n > 1
+                              ? { height: 20, fontSize: 10, color: "var(--danger)", background: "var(--danger-soft)", borderColor: "rgba(255,107,138,0.3)" }
+                              : { height: 20, fontSize: 10 }}>
+                              สอบครั้งที่ {attempts[r.id].n}{attempts[r.id].n === 1 ? ` (จาก ${attempts[r.id].of})` : ""}
+                            </span>
+                          </div>
+                        )}
+                      </td>
                       <td style={exTdStyle}>
                         <strong className="mono">{r.score}</strong>
                         <span style={{ color: "var(--text-mute)", fontSize: 12 }}>/{r.total}</span>

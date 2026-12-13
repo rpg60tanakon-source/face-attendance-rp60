@@ -7,7 +7,7 @@ function ScreenExamManage({ showToast }) {
   const [saving, setSaving] = React.useState(false);
   const [parsing, setParsing] = React.useState(false);
 
-  const [form, setForm] = React.useState({ code: "", name: "", duration: 60 });
+  const [form, setForm] = React.useState({ code: "", name: "", duration: 60, hideScore: false });
   const [roomRows, setRoomRows] = React.useState([{ room: "", password: "" }]);
   const [questions, setQuestions] = React.useState([]);
   const [issues, setIssues] = React.useState([]);
@@ -25,7 +25,7 @@ function ScreenExamManage({ showToast }) {
   React.useEffect(() => { loadData(); }, []);
 
   const resetForm = () => {
-    setForm({ code: "", name: "", duration: 60 });
+    setForm({ code: "", name: "", duration: 60, hideScore: false });
     setRoomRows([{ room: "", password: "" }]);
     setQuestions([]); setIssues([]); setFileName("");
     setEditId(null); setShowForm(false);
@@ -65,7 +65,7 @@ function ScreenExamManage({ showToast }) {
 
   const openEdit = (s) => {
     setEditId(s.id);
-    setForm({ code: s.code, name: s.name, duration: s.duration_minutes });
+    setForm({ code: s.code, name: s.name, duration: s.duration_minutes, hideScore: !!s.hide_score });
     const rows = Object.entries(s.rooms || {}).map(([room, password]) => ({ room, password }));
     setRoomRows(rows.length ? rows : [{ room: "", password: "" }]);
     setQuestions(s.questions || []);
@@ -86,6 +86,7 @@ function ScreenExamManage({ showToast }) {
     const payload = {
       code: form.code.trim(), name: form.name.trim(),
       duration_minutes: parseInt(form.duration) || 60,
+      hide_score: !!form.hideScore,
       rooms, questions,
     };
     try {
@@ -156,6 +157,7 @@ function ScreenExamManage({ showToast }) {
                 <div style={{ fontWeight: 600, fontSize: 15 }}>{s.name}</div>
                 <div style={{ fontSize: 12, color: "var(--text-dim)", marginTop: 4 }}>
                   <span className="mono">{s.code}</span> · {(s.questions || []).length} ข้อ · {s.duration_minutes} นาที
+                  {s.hide_score && <span className="chip" style={{ marginLeft: 8, height: 20, fontSize: 11 }}>🔒 ไม่แสดงคะแนน</span>}
                 </div>
                 <div style={{ fontSize: 12, color: "var(--accent)", marginTop: 2 }}>
                   🏫 {Object.keys(s.rooms || {}).join(", ")}
@@ -244,6 +246,11 @@ function ScreenExamManage({ showToast }) {
           <input className="input" placeholder="เช่น การเขียนโปรแกรม ม.5" value={form.name}
             onChange={e => setForm(f => ({ ...f, name: e.target.value }))} />
         </div>
+        <label style={{ display: "flex", gap: 8, alignItems: "center", marginBottom: 16, fontSize: 14, cursor: "pointer" }}>
+          <input type="checkbox" checked={!!form.hideScore}
+            onChange={e => setForm(f => ({ ...f, hideScore: e.target.checked }))} />
+          🔒 ไม่แสดงคะแนนให้นักเรียนหลังสอบ <span style={{ color: "var(--text-dim)", fontSize: 12 }}>(ครูยังดูคะแนนได้ในหน้าผลสอบ)</span>
+        </label>
 
         {/* 3. ห้อง + รหัสผ่าน */}
         <div className="field" style={{ marginBottom: 20 }}>
