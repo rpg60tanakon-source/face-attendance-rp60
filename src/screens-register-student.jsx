@@ -208,7 +208,12 @@ function ScreenRegisterStudent({ onNavigate, showToast }) {
         <Card>
           <h3 style={{ margin: "0 0 20px", fontSize: 16, fontWeight: 600 }}>ข้อมูลนักเรียน</h3>
 
-          <IdCardPanel reader={idcard} />
+          <IdCardPanel reader={idcard} notice={{
+            title: "แจ้งการใช้ข้อมูลจากบัตรประชาชน — ลงทะเบียนนักเรียน",
+            purpose: "ลงทะเบียนนักเรียนเข้าระบบเช็คชื่อเข้าเรียนและระบบสอบของโรงเรียน โดยอ่านชื่อจากบัตรเพื่อลดการพิมพ์ผิด และใช้รูปบนบัตรเป็นรูปใบหน้าสำหรับจดจำใบหน้าตอนเช็คชื่อ (เฉพาะเมื่อกดปุ่ม \"ใช้เป็นรูปใบหน้า\")",
+            keep: "ชื่อ-นามสกุล และรูป/ข้อมูลใบหน้าที่ครูเลือกใช้ จะถูกบันทึกในฐานข้อมูลของระบบเพื่อใช้ตลอดช่วงที่นักเรียนศึกษาอยู่ และลบได้เมื่อนักเรียนจบหรือย้ายออก · รูปบนบัตรที่ไม่ได้เลือกใช้จะไม่ถูกบันทึก",
+            extra: "ข้อมูลใบหน้าเป็นข้อมูลอ่อนไหว ควรได้รับความยินยอมจากนักเรียนและผู้ปกครองก่อนลงทะเบียน",
+          }} />
           {cardPhoto && (
             <div style={{ display: "flex", gap: 12, alignItems: "center", marginBottom: 16 }}>
               <img src={cardPhoto} style={{ width: 72, height: 86, objectFit: "cover", borderRadius: 8, border: "1px solid var(--border)" }} />

@@ -75,13 +75,54 @@ function useIdCardReader(onCard) {
   return { enabled, setEnabled, state, error, readAgain: read };
 }
 
-function IdCardPanel({ reader }) {
+/* แจ้งการใช้ข้อมูลส่วนบุคคล (PDPA) — แสดงคู่กับแผงเครื่องอ่านบัตรทุกที่
+   notice = { title, purpose, keep, extra? } — ข้อความเฉพาะของแต่ละหน้า */
+const IDCARD_DATA_READ = "คำนำหน้า ชื่อ นามสกุล และรูปถ่ายบนบัตร เท่านั้น — ระบบไม่อ่านเลขประจำตัวประชาชน วันเดือนปีเกิด ที่อยู่ หรือข้อมูลอื่นในบัตร";
+const IDCARD_CONTROLLER = "โรงเรียนราชประชานุเคราะห์ 60 จังหวัดเชียงใหม่";
+
+function IdCardNotice({ notice }) {
+  const [open, setOpen] = React.useState(true);
+  if (!notice) return null;
+  const items = [
+    ["วัตถุประสงค์", notice.purpose],
+    ["ข้อมูลที่อ่านจากบัตร", IDCARD_DATA_READ],
+    ["การจัดเก็บ", notice.keep],
+    ["ผู้ควบคุมข้อมูล", IDCARD_CONTROLLER + " — เจ้าของข้อมูลขอดู แก้ไข หรือลบข้อมูลของตนได้ที่ผู้ดูแลระบบของโรงเรียน"],
+    ["ทางเลือก", "เจ้าของบัตรแจ้งไม่ประสงค์ให้อ่านบัตรได้ เจ้าหน้าที่จะตรวจและกรอกข้อมูลให้ด้วยวิธีปกติแทน"],
+    ...(notice.extra ? [["หมายเหตุ", notice.extra]] : []),
+  ];
+  return (
+    <div style={{ marginBottom: 12, padding: "10px 12px", borderRadius: 10, background: "var(--accent-soft, #eaf2fb)",
+      border: "1px solid var(--accent)", fontSize: 12.5, lineHeight: 1.65 }}>
+      <div style={{ display: "flex", alignItems: "center", gap: 8, cursor: "pointer", fontWeight: 600, color: "var(--accent)" }}
+        onClick={() => setOpen(o => !o)}>
+        <span>🔒 {notice.title || "แจ้งการใช้ข้อมูลส่วนบุคคลจากบัตรประชาชน"}</span>
+        <span style={{ marginLeft: "auto", fontWeight: 400, fontSize: 12 }}>{open ? "ย่อ ▲" : "อ่าน ▼"}</span>
+      </div>
+      {open && (
+        <>
+          <div style={{ color: "var(--text-dim)", margin: "2px 0 6px" }}>ตามพระราชบัญญัติคุ้มครองข้อมูลส่วนบุคคล พ.ศ. 2562 — โปรดแจ้งให้เจ้าของบัตรทราบก่อนเสียบบัตร</div>
+          {items.map(([k, v]) => (
+            <div key={k} style={{ display: "flex", gap: 8 }}>
+              <strong style={{ flexShrink: 0, width: 128 }}>{k}</strong><span>{v}</span>
+            </div>
+          ))}
+        </>
+      )}
+    </div>
+  );
+}
+
+function IdCardPanel({ reader, notice }) {
   const { enabled, setEnabled, state, error, readAgain } = reader;
   if (!enabled) {
     return (
-      <button className="btn btn-ghost btn-sm" style={{ marginBottom: 16 }} onClick={() => setEnabled(true)}>
-        💳 กรอกจากบัตรประชาชน (เครื่องอ่านบัตร)
-      </button>
+      <>
+        <IdCardNotice notice={notice} />
+        <button className="btn btn-ghost btn-sm" style={{ marginBottom: 16 }} onClick={() => setEnabled(true)}>
+          💳 กรอกจากบัตรประชาชน (เครื่องอ่านบัตร)
+        </button>
+      </>
     );
   }
   const info = {
@@ -93,6 +134,8 @@ function IdCardPanel({ reader }) {
     error: ["var(--danger)", error],
   }[state] || ["var(--text-dim)", ""];
   return (
+    <>
+    <IdCardNotice notice={notice} />
     <div style={{
       display: "flex", gap: 8, alignItems: "center", flexWrap: "wrap", marginBottom: 16,
       padding: "10px 12px", borderRadius: 10, background: "var(--surface)", border: "1px solid var(--border)", fontSize: 13,
@@ -104,5 +147,6 @@ function IdCardPanel({ reader }) {
       )}
       <button className="btn btn-ghost btn-sm" style={{ color: "var(--text-dim)" }} onClick={() => setEnabled(false)}>ปิด</button>
     </div>
+    </>
   );
 }

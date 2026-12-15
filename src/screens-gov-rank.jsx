@@ -49,6 +49,7 @@ function ScreenGovRank({ showToast }) {
     return { current: first.id, sheets: [first] };
   });
   const [view, setView] = React.useState("entry"); // entry = ลำดับที่กรอก, rank = เรียงตามลำดับ
+  const [checkinPrint, setCheckinPrint] = React.useState("signin"); // signin | notice
   const [pasteOpen, setPasteOpen] = React.useState(false);
   const [pasteText, setPasteText] = React.useState("");
   const fileRef = React.useRef(null);
@@ -255,7 +256,8 @@ function ScreenGovRank({ showToast }) {
       )}
 
       {view === "checkin" ? (
-        <GovCheckin rows={rows} setRows={setRows} sheetName={sheet.name} showToast={showToast} />
+        <GovCheckin rows={rows} setRows={setRows} sheetName={sheet.name} showToast={showToast}
+          onPrint={(d) => { setCheckinPrint(d); setTimeout(() => window.print(), 100); }} />
       ) : (<>
       <Card style={{ padding: 0, overflow: "hidden" }}>
         <div style={{ overflowX: "auto" }}>
@@ -337,7 +339,7 @@ function ScreenGovRank({ showToast }) {
       {/* ฉบับพิมพ์: เรียงตามลำดับ */}
       {ReactDOM.createPortal(
         <div className="print-root">
-          {view === "checkin" ? <GovSigninSheet rows={rows} sheetName={sheet.name} /> :
+          {view === "checkin" ? (checkinPrint === "notice" ? <GovCheckinNoticeSheet sheetName={sheet.name} /> : <GovSigninSheet rows={rows} sheetName={sheet.name} />) :
           <div style={{ fontFamily: "'IBM Plex Sans Thai', sans-serif", color: "#000", padding: "10mm" }}>
             <h2 style={{ textAlign: "center", margin: "0 0 4px", fontSize: "16pt" }}>ผลการจัดลำดับคะแนนสอบ</h2>
             <div style={{ textAlign: "center", marginBottom: "6mm", fontSize: "12pt" }}>{sheet.name}</div>
@@ -374,7 +376,13 @@ const govNameKey = (s) => String(s || "").trim().replace(GOV_PREFIX_RE, "").repl
 const govCodeSort = (a, b) => String(a.code).trim().localeCompare(String(b.code).trim(), "th", { numeric: true });
 const govTime = (iso) => iso ? new Date(iso).toLocaleTimeString("th-TH", { hour: "2-digit", minute: "2-digit" }) : "";
 
-function GovCheckin({ rows, setRows, sheetName, showToast }) {
+const GOV_CHECKIN_NOTICE = {
+  title: "แจ้งการใช้ข้อมูลจากบัตรประชาชน — รายงานตัวผู้เข้าสอบ",
+  purpose: "ยืนยันตัวตนผู้เข้าสอบในวันสอบ โดยเทียบชื่อในบัตรกับบัญชีรายชื่อผู้มีสิทธิ์สอบ และให้กรรมการเทียบรูปบนบัตรกับใบหน้าผู้เข้าสอบ เพื่อป้องกันการสอบแทน",
+  keep: "รูปบนบัตรแสดงบนจอชั่วคราวเท่านั้น ไม่บันทึก · บันทึกเฉพาะสถานะ \"มาสอบ\" และเวลารายงานตัว ไว้ในคอมพิวเตอร์เครื่องนี้ (ไม่ส่งขึ้นอินเทอร์เน็ต) ใช้ประกอบการดำเนินการสอบและประกาศผล แล้วลบเมื่อเสร็จสิ้นกระบวนการสรรหา",
+};
+
+function GovCheckin({ rows, setRows, sheetName, showToast, onPrint }) {
   const [last, setLast] = React.useState(null); // { card, matchIds }
   const [search, setSearch] = React.useState("");
   const [filter, setFilter] = React.useState("all"); // all | in | out
@@ -429,7 +437,7 @@ function GovCheckin({ rows, setRows, sheetName, showToast }) {
             ยืนยันอัตโนมัติเมื่อชื่อตรง (ไม่ต้องกดปุ่ม)
           </label>
         </div>
-        <IdCardPanel reader={reader} />
+        <IdCardPanel reader={reader} notice={GOV_CHECKIN_NOTICE} />
         {last && (
           <div style={{ display: "flex", gap: 16, alignItems: "flex-start", flexWrap: "wrap", padding: 12, borderRadius: 10,
             border: `2px solid ${lastMatches.length ? "var(--success)" : "var(--danger)"}` }}>
@@ -496,7 +504,8 @@ function GovCheckin({ rows, setRows, sheetName, showToast }) {
         </div>
         <div style={{ display: "flex", gap: 8, flexWrap: "wrap", padding: 12 }}>
           <button className="btn btn-accent btn-sm" onClick={exportCSV}><i className="fa-solid fa-file-excel" /> ส่งออกรายชื่อมา/ขาดสอบ</button>
-          <button className="btn btn-ghost btn-sm" onClick={() => window.print()}><i className="fa-solid fa-print" /> พิมพ์บัญชีลงลายมือชื่อ</button>
+          <button className="btn btn-ghost btn-sm" onClick={() => onPrint("signin")}><i className="fa-solid fa-print" /> พิมพ์บัญชีลงลายมือชื่อ</button>
+          <button className="btn btn-ghost btn-sm" onClick={() => onPrint("notice")}><i className="fa-solid fa-print" /> พิมพ์ประกาศแจ้งผู้เข้าสอบ (ติดหน้าจุดรายงานตัว)</button>
           <button className="btn btn-ghost btn-sm" style={{ color: "var(--danger)", marginLeft: "auto" }} onClick={clearAll}><i className="fa-solid fa-eraser" /> ล้างการรายงานตัว</button>
         </div>
       </Card>
@@ -505,6 +514,40 @@ function GovCheckin({ rows, setRows, sheetName, showToast }) {
         ระบบไม่อ่านเลขบัตรประชาชน · เตรียมรายชื่อก่อนวันสอบด้วย "วางจาก Excel" (รหัสสอบ + ชื่อ ยังไม่ต้องมีคะแนน)
       </p>
     </>
+  );
+}
+
+function GovCheckinNoticeSheet({ sheetName }) {
+  const n = GOV_CHECKIN_NOTICE;
+  const items = [
+    ["1. วัตถุประสงค์", n.purpose],
+    ["2. ข้อมูลที่อ่านจากบัตร", IDCARD_DATA_READ],
+    ["3. การจัดเก็บ", n.keep],
+    ["4. ผู้ควบคุมข้อมูลส่วนบุคคล", IDCARD_CONTROLLER],
+    ["5. สิทธิของเจ้าของข้อมูล", "ท่านมีสิทธิขอทราบ ขอแก้ไข หรือขอให้ลบข้อมูลของท่าน ได้ที่กรรมการดำเนินการสอบ"],
+    ["6. ทางเลือก", "หากไม่ประสงค์ให้อ่านบัตรด้วยเครื่อง โปรดแจ้งกรรมการ — กรรมการจะตรวจบัตรด้วยสายตาและบันทึกการรายงานตัวให้แทน"],
+  ];
+  return (
+    <div style={{ fontFamily: "'IBM Plex Sans Thai', sans-serif", color: "#000", padding: "15mm 18mm" }}>
+      <h1 style={{ textAlign: "center", margin: 0, fontSize: "22pt" }}>ประกาศ</h1>
+      <h2 style={{ textAlign: "center", margin: "2mm 0", fontSize: "16pt" }}>การใช้เครื่องอ่านบัตรประจำตัวประชาชนเพื่อรายงานตัวเข้าสอบ</h2>
+      <div style={{ textAlign: "center", fontSize: "13pt", marginBottom: "8mm" }}>{sheetName} · {IDCARD_CONTROLLER}</div>
+      <p style={{ fontSize: "13pt", lineHeight: 1.7, textIndent: "12mm", margin: "0 0 6mm" }}>
+        เพื่อให้เป็นไปตามพระราชบัญญัติคุ้มครองข้อมูลส่วนบุคคล พ.ศ. 2562 คณะกรรมการดำเนินการสอบขอแจ้งให้ผู้เข้าสอบทราบถึงการใช้ข้อมูลจากบัตรประจำตัวประชาชน ดังนี้
+      </p>
+      {items.map(([k, v]) => (
+        <div key={k} style={{ fontSize: "13pt", lineHeight: 1.7, marginBottom: "4mm" }}>
+          <strong>{k}</strong>
+          <div style={{ paddingLeft: "8mm" }}>{v}</div>
+        </div>
+      ))}
+      <p style={{ fontSize: "13pt", lineHeight: 1.7, marginTop: "6mm" }}>
+        การยื่นบัตรประจำตัวประชาชนให้กรรมการอ่านด้วยเครื่อง ถือว่าท่านได้รับทราบประกาศนี้แล้ว
+      </p>
+      <div style={{ marginTop: "18mm", marginLeft: "50%", textAlign: "center", fontSize: "13pt", lineHeight: 1.9 }}>
+        คณะกรรมการดำเนินการสอบ<br />วันที่ ........................................
+      </div>
+    </div>
   );
 }
 
