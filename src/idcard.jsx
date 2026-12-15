@@ -13,7 +13,8 @@ async function idcardFetch(path, timeout) {
 }
 
 // state: off | offline | noreader | waiting | reading | done | error
-function useIdCardReader(onCard) {
+function useIdCardReader(onCard, opts) {
+  const withPhoto = !opts || opts.photo !== false; // photo:false = ไม่ขอรูปจากโปรแกรมตัวกลางเลย
   const [enabled, setEnabledState] = React.useState(() => {
     try { return localStorage.getItem("idcardEnabled") === "1"; } catch (e) { return false; }
   });
@@ -33,7 +34,7 @@ function useIdCardReader(onCard) {
   const read = async () => {
     setState("reading"); setError("");
     try {
-      const d = await idcardFetch("/read?photo=1", 15000);
+      const d = await idcardFetch(withPhoto ? "/read?photo=1" : "/read", 15000);
       if (!d.ok) {
         const msg = d.error === "NO_CARD" ? "ไม่พบบัตร" : d.error === "NOT_THAI_ID" ? "บัตรนี้ไม่ใช่บัตรประชาชนไทย" : "อ่านบัตรไม่สำเร็จ: " + d.error;
         setState("error"); setError(msg + " — ลองถอดแล้วเสียบใหม่");

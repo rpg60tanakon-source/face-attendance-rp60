@@ -19,33 +19,13 @@ function ScreenRegisterStudent({ onNavigate, showToast }) {
   const basePrefixes = ["เด็กชาย", "เด็กหญิง", "นาย", "นางสาว"];
   const prefixOptions = basePrefixes.includes(form.prefix) ? basePrefixes : [...basePrefixes, form.prefix];
 
-  // ---- อ่านจากบัตรประชาชน: กรอกคำนำหน้า/ชื่อ/นามสกุลให้ + รูปจากบัตร (เลือกใช้เป็นรูปใบหน้าได้) ----
-  const [cardPhoto, setCardPhoto] = React.useState(null);
-  const [cardPhotoBusy, setCardPhotoBusy] = React.useState(false);
+  // ---- อ่านจากบัตรประชาชน: กรอกคำนำหน้า/ชื่อ/นามสกุลให้เท่านั้น (ไม่ขอรูปจากบัตร — ลดความเสี่ยง PDPA) ----
   const idcard = useIdCardReader((d) => {
     setForm(f => ({ ...f, prefix: d.prefix || f.prefix, first_name: d.first_name, last_name: d.last_name }));
-    setCardPhoto(d.photo);
     showToast(`อ่านบัตรแล้ว: ${d.prefix}${d.first_name} ${d.last_name}`, "success");
-  });
-  const addCardPhoto = async () => {
-    if (!cardPhoto) return;
-    setCardPhotoBusy(true);
-    try {
-      await FaceHelper.loadModels();
-      const img = new Image();
-      img.src = cardPhoto;
-      await img.decode();
-      const detection = await FaceHelper.detectFace(img);
-      if (!detection) { showToast("หาใบหน้าในรูปจากบัตรไม่พบ — ใช้กล้องถ่ายแทน", "error"); }
-      else {
-        setCapturedPhotos(prev => [cardPhoto, ...prev]);
-        setFaceDescriptors(prev => [Array.from(detection.descriptor), ...prev]);
-        setCardPhoto(null);
-        showToast("เพิ่มรูปจากบัตรแล้ว — แนะนำถ่ายจากกล้องเพิ่มอีก 2-3 รูป (รูปบัตรอาจเก่า)", "success");
-      }
-    } catch (e) { showToast("ใช้รูปจากบัตรไม่สำเร็จ: " + e.message, "error"); }
-    setCardPhotoBusy(false);
-  };
+  }, { photo: false });
+  // ข้อมูลใบหน้าเป็นข้อมูลอ่อนไหว — ต้องยืนยันว่าได้รับความยินยอมจากผู้ปกครองก่อนบันทึก
+  const [consent, setConsent] = React.useState(false);
 
   const handleInput = (key, val) => setForm(f => ({ ...f, [key]: val }));
 
@@ -156,6 +136,10 @@ function ScreenRegisterStudent({ onNavigate, showToast }) {
       showToast("กรุณาถ่ายรูปใบหน้าอย่างน้อย 1 รูป", "error");
       return;
     }
+    if (!consent) {
+      showToast("กรุณาติ๊กยืนยันว่าได้รับความยินยอมจากผู้ปกครองแล้ว", "error");
+      return;
+    }
 
     setSaving(true);
     try {
@@ -182,7 +166,7 @@ function ScreenRegisterStudent({ onNavigate, showToast }) {
       setForm({ student_code: "", prefix: "เด็กชาย", first_name: "", last_name: "", room: "", number: "" });
       setCapturedPhotos([]);
       setFaceDescriptors([]);
-      setCardPhoto(null);
+      setConsent(false);
     } catch (e) {
       showToast("เกิดข้อผิดพลาด: " + (e.message || e.details), "error");
     }
@@ -210,22 +194,10 @@ function ScreenRegisterStudent({ onNavigate, showToast }) {
 
           <IdCardPanel reader={idcard} notice={{
             title: "แจ้งการใช้ข้อมูลจากบัตรประชาชน — ลงทะเบียนนักเรียน",
-            purpose: "ลงทะเบียนนักเรียนเข้าระบบเช็คชื่อเข้าเรียนและระบบสอบของโรงเรียน โดยอ่านชื่อจากบัตรเพื่อลดการพิมพ์ผิด และใช้รูปบนบัตรเป็นรูปใบหน้าสำหรับจดจำใบหน้าตอนเช็คชื่อ (เฉพาะเมื่อกดปุ่ม \"ใช้เป็นรูปใบหน้า\")",
-            keep: "ชื่อ-นามสกุล และรูป/ข้อมูลใบหน้าที่ครูเลือกใช้ จะถูกบันทึกในฐานข้อมูลของระบบเพื่อใช้ตลอดช่วงที่นักเรียนศึกษาอยู่ และลบได้เมื่อนักเรียนจบหรือย้ายออก · รูปบนบัตรที่ไม่ได้เลือกใช้จะไม่ถูกบันทึก",
+            purpose: "กรอกคำนำหน้า ชื่อ และนามสกุลของนักเรียนให้ถูกต้องตามบัตร เพื่อลงทะเบียนเข้าระบบเช็คชื่อเข้าเรียนและระบบสอบของโรงเรียน (หน้านี้ไม่ใช้รูปจากบัตร — รูปใบหน้าถ่ายด้วยกล้องแยกต่างหาก)",
+            keep: "บันทึกเฉพาะคำนำหน้า ชื่อ และนามสกุล ในฐานข้อมูลของระบบตลอดช่วงที่นักเรียนศึกษาอยู่ และลบได้เมื่อนักเรียนจบหรือย้ายออก · รูปบนบัตรไม่ถูกอ่านและไม่ถูกบันทึก",
             extra: "ข้อมูลใบหน้าเป็นข้อมูลอ่อนไหว ควรได้รับความยินยอมจากนักเรียนและผู้ปกครองก่อนลงทะเบียน",
           }} />
-          {cardPhoto && (
-            <div style={{ display: "flex", gap: 12, alignItems: "center", marginBottom: 16 }}>
-              <img src={cardPhoto} style={{ width: 72, height: 86, objectFit: "cover", borderRadius: 8, border: "1px solid var(--border)" }} />
-              <div style={{ fontSize: 13, color: "var(--text-dim)" }}>
-                รูปจากบัตรประชาชน<br />
-                <button className="btn btn-ghost btn-sm" style={{ marginTop: 6 }} onClick={addCardPhoto} disabled={cardPhotoBusy}>
-                  {cardPhotoBusy ? "กำลังหาใบหน้า..." : "➕ ใช้เป็นรูปใบหน้า"}
-                </button>
-              </div>
-            </div>
-          )}
-
           <div className="field" style={{ marginBottom: 14 }}>
             <label>รหัสนักเรียน</label>
             <input className="input" placeholder="เช่น 65001" value={form.student_code}
@@ -354,10 +326,23 @@ function ScreenRegisterStudent({ onNavigate, showToast }) {
         </Card>
       </div>
 
+      {/* ยืนยันความยินยอม (PDPA: ข้อมูลใบหน้าเป็นข้อมูลอ่อนไหว) */}
+      <label style={{ marginTop: 24, display: "flex", gap: 10, alignItems: "flex-start", cursor: "pointer", padding: "12px 14px",
+        borderRadius: 12, border: `1.5px solid ${consent ? "var(--success)" : "var(--warn)"}`,
+        background: consent ? "var(--success-soft)" : "var(--warn-soft)", fontSize: 14, lineHeight: 1.6 }}>
+        <input type="checkbox" checked={consent} onChange={e => setConsent(e.target.checked)} style={{ width: 18, height: 18, marginTop: 2, flexShrink: 0 }} />
+        <span>
+          <strong>ได้รับความยินยอมจากผู้ปกครองแล้ว</strong> ให้โรงเรียนเก็บรูปและข้อมูลใบหน้าของนักเรียนคนนี้ เพื่อใช้เช็คชื่อเข้าเรียน
+          <span style={{ display: "block", fontSize: 12, color: "var(--text-dim)" }}>
+            ข้อมูลใบหน้าเป็นข้อมูลอ่อนไหวตาม พ.ร.บ.คุ้มครองข้อมูลส่วนบุคคล พ.ศ. 2562 — เก็บหนังสือยินยอมฉบับจริงไว้ที่โรงเรียน
+          </span>
+        </span>
+      </label>
+
       {/* Submit */}
-      <div style={{ marginTop: 24, display: "flex", justifyContent: "center" }}>
+      <div style={{ marginTop: 16, display: "flex", justifyContent: "center" }}>
         <button className="btn btn-primary" style={{ minWidth: 280, height: 52, fontSize: 16 }}
-          onClick={handleSubmit} disabled={saving}>
+          onClick={handleSubmit} disabled={saving || !consent}>
           {saving ? "กำลังบันทึก..." : "💾 บันทึกข้อมูลนักเรียน"}
         </button>
       </div>
