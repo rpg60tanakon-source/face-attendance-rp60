@@ -16,7 +16,36 @@ function ScreenRegisterStudent({ onNavigate, showToast }) {
   const overlayRef = React.useRef(null);
   const detectInterval = React.useRef(null);
 
-  const prefixOptions = ["เด็กชาย", "เด็กหญิง", "นาย", "นางสาว"];
+  const basePrefixes = ["เด็กชาย", "เด็กหญิง", "นาย", "นางสาว"];
+  const prefixOptions = basePrefixes.includes(form.prefix) ? basePrefixes : [...basePrefixes, form.prefix];
+
+  // ---- อ่านจากบัตรประชาชน: กรอกคำนำหน้า/ชื่อ/นามสกุลให้ + รูปจากบัตร (เลือกใช้เป็นรูปใบหน้าได้) ----
+  const [cardPhoto, setCardPhoto] = React.useState(null);
+  const [cardPhotoBusy, setCardPhotoBusy] = React.useState(false);
+  const idcard = useIdCardReader((d) => {
+    setForm(f => ({ ...f, prefix: d.prefix || f.prefix, first_name: d.first_name, last_name: d.last_name }));
+    setCardPhoto(d.photo);
+    showToast(`อ่านบัตรแล้ว: ${d.prefix}${d.first_name} ${d.last_name}`, "success");
+  });
+  const addCardPhoto = async () => {
+    if (!cardPhoto) return;
+    setCardPhotoBusy(true);
+    try {
+      await FaceHelper.loadModels();
+      const img = new Image();
+      img.src = cardPhoto;
+      await img.decode();
+      const detection = await FaceHelper.detectFace(img);
+      if (!detection) { showToast("หาใบหน้าในรูปจากบัตรไม่พบ — ใช้กล้องถ่ายแทน", "error"); }
+      else {
+        setCapturedPhotos(prev => [cardPhoto, ...prev]);
+        setFaceDescriptors(prev => [Array.from(detection.descriptor), ...prev]);
+        setCardPhoto(null);
+        showToast("เพิ่มรูปจากบัตรแล้ว — แนะนำถ่ายจากกล้องเพิ่มอีก 2-3 รูป (รูปบัตรอาจเก่า)", "success");
+      }
+    } catch (e) { showToast("ใช้รูปจากบัตรไม่สำเร็จ: " + e.message, "error"); }
+    setCardPhotoBusy(false);
+  };
 
   const handleInput = (key, val) => setForm(f => ({ ...f, [key]: val }));
 
@@ -153,6 +182,7 @@ function ScreenRegisterStudent({ onNavigate, showToast }) {
       setForm({ student_code: "", prefix: "เด็กชาย", first_name: "", last_name: "", room: "", number: "" });
       setCapturedPhotos([]);
       setFaceDescriptors([]);
+      setCardPhoto(null);
     } catch (e) {
       showToast("เกิดข้อผิดพลาด: " + (e.message || e.details), "error");
     }
@@ -177,6 +207,19 @@ function ScreenRegisterStudent({ onNavigate, showToast }) {
         {/* Form */}
         <Card>
           <h3 style={{ margin: "0 0 20px", fontSize: 16, fontWeight: 600 }}>ข้อมูลนักเรียน</h3>
+
+          <IdCardPanel reader={idcard} />
+          {cardPhoto && (
+            <div style={{ display: "flex", gap: 12, alignItems: "center", marginBottom: 16 }}>
+              <img src={cardPhoto} style={{ width: 72, height: 86, objectFit: "cover", borderRadius: 8, border: "1px solid var(--border)" }} />
+              <div style={{ fontSize: 13, color: "var(--text-dim)" }}>
+                รูปจากบัตรประชาชน<br />
+                <button className="btn btn-ghost btn-sm" style={{ marginTop: 6 }} onClick={addCardPhoto} disabled={cardPhotoBusy}>
+                  {cardPhotoBusy ? "กำลังหาใบหน้า..." : "➕ ใช้เป็นรูปใบหน้า"}
+                </button>
+              </div>
+            </div>
+          )}
 
           <div className="field" style={{ marginBottom: 14 }}>
             <label>รหัสนักเรียน</label>

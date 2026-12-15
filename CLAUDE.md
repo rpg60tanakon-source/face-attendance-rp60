@@ -39,6 +39,15 @@
 - `migration-phase-e.sql`: `students.leaving` (นักเรียนคาดว่าจะลาออก) — ปุ่ม 🚪 ในหน้ารายชื่อนักเรียน + ตัวกรอง · ไม่นับในยอด "มาเรียนแล้ว x/N" หน้าเช็คชื่อ และไม่ขึ้นในรายชื่อคนไม่มาเรียน (แต่ยังสแกนหน้าเช็คชื่อได้ ถ้ามาเรียนวันนั้นนับเป็นคนมา) · **ยังไม่ได้รัน SQL/ยังไม่ push (ธ.ค. 2569)** — `getStudentsForList`/`getStudentsLight` select คอลัมน์นี้ ต้องรัน SQL ก่อน push ไม่งั้นหน้ารายชื่อ/เช็คชื่อพัง
 - `migration-phase-c.sql`: `attendance.location` (สถานที่เรียน) — รายการห้องอยู่ที่ `LEARNING_LOCATIONS` ใน data.jsx · เลือกตอนเช็คชื่อ (บังคับ, จำใน localStorage `attendanceLocation`) · รายงานมีคอลัมน์ + ตัวกรอง + CSV · `getAttendance`/`markAttendance` join students แบบเบา (ไม่ดึง face_descriptors)
 
+## เครื่องอ่านบัตรประชาชน (`idcard-bridge/` + `src/idcard.jsx`)
+- ผู้ใช้มีเครื่องอ่าน "Generic EMV Smartcard Reader" (USB VID_2CE3 PID_9563, CCID ใช้ไดรเวอร์ Windows) 2 ตัว: บ้าน + ที่ทำงาน
+- เบราว์เซอร์อ่านสมาร์ตการ์ดเองไม่ได้ → โปรแกรมตัวกลาง `idcard-bridge/idcard-bridge.ps1` (PowerShell + C# Add-Type เรียก winscard.dll ไม่ต้องติดตั้งอะไร, HttpListener ไม่ต้อง admin) ที่ `http://127.0.0.1:47811` · `/status` {readers, card} · `/read?photo=1` {prefix, first_name, middle_name, last_name, photo base64}
+- APDU บัตรไทย: SELECT `A0 00 00 00 54 48 00 01`, ชื่อไทย offset 0x11 len 0x64 (TIS-620 cp874, `คำนำหน้า#ชื่อ#กลาง#นามสกุล`), รูป 20 ช่วง × 0xFF เริ่ม 0x17B · GET RESPONSE `00 C0 00 01` ถ้า ATR ขึ้นต้น 3B 67 ไม่งั้น `00 C0 00 00`
+- **ตั้งใจไม่อ่านเลขบัตร/วันเกิด/ที่อยู่** (PDPA + DB เปิด public) · CORS อนุญาตเฉพาะ origin netlify + localhost:3456 (เช็คฝั่ง server ด้วย) + ตอบ `Access-Control-Allow-Private-Network`
+- เปิดใช้: `start.cmd` (ครั้งคราว) หรือ `install-autostart.cmd` (Task Scheduler `FaceAttendance-IDCard` AtLogOn hidden) · คู่มือ `idcard-bridge/อ่านก่อน.txt`
+- เว็บ: `useIdCardReader(onCard)` + `<IdCardPanel>` เปิดต่อเครื่องด้วยปุ่ม (localStorage `idcardEnabled`, ไม่ poll ถ้าไม่เปิด — กันเบราว์เซอร์ถามสิทธิ์ local network กับทุกคน) poll /status 1.5 วิ (ออฟไลน์ 5 วิ) เจอบัตรใหม่ → /read อัตโนมัติ
+- หน้าลงทะเบียนนักเรียน: กรอกคำนำหน้า/ชื่อ/นามสกุลให้ (คำนำหน้าที่ไม่อยู่ในรายการ เช่น นาง เพิ่มเข้าตัวเลือก) + ปุ่ม "ใช้เป็นรูปใบหน้า" (detectFace จากรูปบัตร → ใส่เป็นรูปแรก = photo_url)
+
 ## ระบบสอบ
 - Flow: เลือกวิชา → ห้อง → รหัสห้อง → ชื่อ/เลขที่ → สอบ (เต็มจอ, กันคลิกขวา/Ctrl+C/F12, ซ่อนข้อสอบเมื่อ blur/visibility/ออกเต็มจอ แล้วนับ violations)
 - วิชาที่แสดง = builtin + `exam_subjects` จาก DB
@@ -112,6 +121,7 @@
 - เครื่องใหม่: `git fetch` แล้ว `git checkout pending` ทำงานต่อบน pending แล้ว push เข้า pending ได้ (commit ใส่ `[skip netlify]` กันพลาด)
 - ตอนผู้ใช้สั่งอัป: รัน SQL ที่ค้าง → `git checkout main && git pull && git merge --ff-only pending && git push` → ลบ branch: `git push origin --delete pending` และ `git branch -d pending`
 1. นักเรียนคาดว่าจะลาออก (`students.leaving`) — **ต้องให้ผู้ใช้รัน `migration-phase-e.sql` ใน Supabase ก่อน push** แล้วค่อย push
+2. เครื่องอ่านบัตรประชาชน ข้อ 1 (ลงทะเบียนจากบัตร) — ไม่ต้องรัน SQL · โปรแกรมตัวกลางต้องเปิดในเครื่องที่เสียบเครื่องอ่าน
 - ก่อนอัป: เช็คว่ายังมีอะไรเพิ่มในรายการนี้ → ยืนยัน SQL → push ครั้งเดียว (15 เครดิต) → ลบรายการที่อัปแล้วออกจากหัวข้อนี้
 
 ## งานค้าง / ไอเดียถัดไป
