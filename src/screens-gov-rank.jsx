@@ -243,6 +243,7 @@ function ScreenGovRank({ showToast }) {
       <div style={{ display: "flex", gap: 8, flexWrap: "wrap", alignItems: "center", marginBottom: 12 }}>
         <button className={`btn btn-sm ${view === "entry" ? "btn-primary" : "btn-ghost"}`} onClick={() => setView("entry")}>ลำดับที่กรอก</button>
         <button className={`btn btn-sm ${view === "rank" ? "btn-primary" : "btn-ghost"}`} onClick={() => setView("rank")}>🏆 เรียงตามลำดับคะแนน</button>
+        <button className={`btn btn-sm ${view === "checkin" ? "btn-primary" : "btn-ghost"}`} onClick={() => setView("checkin")}>📋 รายงานตัววันสอบ</button>
         <span style={{ fontSize: 13, color: "var(--text-dim)", marginLeft: "auto" }}>
           จัดลำดับแล้ว {doneCount} คน{rows.length - doneCount > 0 ? ` · กรอกไม่ครบ ${rows.filter(r => !rank[r.id] && (r.code || r.name)).length} คน` : ""}
         </span>
@@ -253,6 +254,9 @@ function ScreenGovRank({ showToast }) {
         </p>
       )}
 
+      {view === "checkin" ? (
+        <GovCheckin rows={rows} setRows={setRows} sheetName={sheet.name} showToast={showToast} />
+      ) : (<>
       <Card style={{ padding: 0, overflow: "hidden" }}>
         <div style={{ overflowX: "auto" }}>
           <table style={{ width: "100%", borderCollapse: "collapse", fontSize: 14, minWidth: 820 }}>
@@ -314,6 +318,7 @@ function ScreenGovRank({ showToast }) {
         ถ้ายังเท่ากันทั้งหมด <strong>รหัสสอบน้อยกว่า (สมัครก่อน)</strong> ได้ลำดับก่อน · ลำดับขึ้นเฉพาะผู้ที่กรอกคะแนนครบ 3 ภาค ·
         ช่องสีแดง = คะแนนเกินเต็มหรือรหัสสอบซ้ำ
       </p>
+      </>)}
 
       <Modal open={pasteOpen} onClose={() => setPasteOpen(false)} title="วางข้อมูลจาก Excel">
         <p style={{ fontSize: 13, color: "var(--text-dim)", marginTop: 0 }}>
@@ -332,6 +337,7 @@ function ScreenGovRank({ showToast }) {
       {/* ฉบับพิมพ์: เรียงตามลำดับ */}
       {ReactDOM.createPortal(
         <div className="print-root">
+          {view === "checkin" ? <GovSigninSheet rows={rows} sheetName={sheet.name} /> :
           <div style={{ fontFamily: "'IBM Plex Sans Thai', sans-serif", color: "#000", padding: "10mm" }}>
             <h2 style={{ textAlign: "center", margin: "0 0 4px", fontSize: "16pt" }}>ผลการจัดลำดับคะแนนสอบ</h2>
             <div style={{ textAlign: "center", marginBottom: "6mm", fontSize: "12pt" }}>{sheet.name}</div>
@@ -352,7 +358,7 @@ function ScreenGovRank({ showToast }) {
                 ))}
               </tbody>
             </table>
-          </div>
+          </div>}
         </div>, document.body)}
     </div>
   );
@@ -360,3 +366,176 @@ function ScreenGovRank({ showToast }) {
 
 const govTh = { padding: "10px 8px", textAlign: "center", fontSize: 12, color: "var(--text-dim)", fontWeight: 600, whiteSpace: "nowrap", borderBottom: "1px solid var(--border)" };
 const govPrintCell = { border: "0.3mm solid #000", padding: "2mm 3mm" };
+
+/* ===== รายงานตัววันสอบ (เสียบบัตรประชาชน → จับคู่ชื่อกับรายชื่อในชุด) =====
+   เก็บแค่เวลารายงานตัวในแถว (checkin, checkin_via) — รูปจากบัตรแสดงชั่วคราว ไม่บันทึก */
+const GOV_PREFIX_RE = /^(ว่าที่\s*(ร้อยตรี|ร\.ต\.)\s*(หญิง)?|นางสาว|น\.ส\.|นาง|นาย|เด็กชาย|เด็กหญิง|ด\.ช\.|ด\.ญ\.|ดร\.)\s*/;
+const govNameKey = (s) => String(s || "").trim().replace(GOV_PREFIX_RE, "").replace(/[\s.]/g, "");
+const govCodeSort = (a, b) => String(a.code).trim().localeCompare(String(b.code).trim(), "th", { numeric: true });
+const govTime = (iso) => iso ? new Date(iso).toLocaleTimeString("th-TH", { hour: "2-digit", minute: "2-digit" }) : "";
+
+function GovCheckin({ rows, setRows, sheetName, showToast }) {
+  const [last, setLast] = React.useState(null); // { card, matchIds }
+  const [search, setSearch] = React.useState("");
+  const [filter, setFilter] = React.useState("all"); // all | in | out
+  const [auto, setAuto] = React.useState(() => { try { return localStorage.getItem("govCheckinAuto") === "1"; } catch (e) { return false; } });
+  const people = rows.filter(r => r.code || r.name);
+
+  const setCheckin = (id, on, via) => setRows(rs => rs.map(r => r.id === id
+    ? { ...r, checkin: on ? new Date().toISOString() : "", checkin_via: on ? via : "" } : r));
+
+  const reader = useIdCardReader((card) => {
+    const key = govNameKey(card.first_name + card.last_name);
+    const matches = people.filter(r => { const k = govNameKey(r.name); return k && (k === key || k.endsWith(key)); });
+    setLast({ card, matchIds: matches.map(r => r.id) });
+    if (!matches.length) { showToast(`ไม่พบ ${card.first_name} ${card.last_name} ในรายชื่อชุดนี้`, "error"); return; }
+    if (auto && matches.length === 1 && !matches[0].checkin) {
+      setCheckin(matches[0].id, true, "card");
+      showToast(`รายงานตัวแล้ว: ${matches[0].code} ${matches[0].name}`, "success");
+    }
+  });
+
+  const inCount = people.filter(r => r.checkin).length;
+  const q = search.trim().toLowerCase();
+  const list = people.filter(r => (!q || `${r.code} ${r.name}`.toLowerCase().includes(q))
+    && (filter === "all" || (filter === "in" ? r.checkin : !r.checkin))).sort(govCodeSort);
+  const lastMatches = last ? last.matchIds.map(id => rows.find(r => r.id === id)).filter(Boolean) : [];
+
+  const exportCSV = () => {
+    const qq = (v) => `"${String(v ?? "").replace(/"/g, '""')}"`;
+    const lines = [["รหัสสอบ", "ชื่อ-นามสกุล", "สถานะ", "เวลารายงานตัว", "วิธี"].map(qq).join(",")];
+    [...people].sort(govCodeSort).forEach(r => lines.push([r.code, r.name, r.checkin ? "มาสอบ" : "ขาดสอบ",
+      r.checkin ? new Date(r.checkin).toLocaleString("th-TH") : "", r.checkin_via === "card" ? "บัตรประชาชน" : r.checkin ? "กรรมการบันทึก" : ""].map(qq).join(",")));
+    const a = document.createElement("a");
+    a.href = URL.createObjectURL(new Blob(["\ufeff" + lines.join("\r\n")], { type: "text/csv;charset=utf-8" }));
+    a.download = `รายงานตัว_${sheetName}.csv`; a.click();
+    setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+  };
+  const clearAll = () => {
+    if (!inCount || !confirm(`ล้างการรายงานตัวทั้งหมด ${inCount} คน ในชุด "${sheetName}" หรือไม่?\n(คะแนนไม่หาย)`)) return;
+    setRows(rs => rs.map(r => ({ ...r, checkin: "", checkin_via: "" })));
+  };
+
+  return (
+    <>
+      <Card style={{ marginBottom: 16 }}>
+        <div style={{ display: "flex", gap: 16, flexWrap: "wrap", alignItems: "center", marginBottom: 12 }}>
+          <div style={{ fontSize: 15 }}>
+            มาสอบแล้ว <strong style={{ color: "var(--success)", fontSize: 22 }}>{inCount}</strong> / {people.length} คน ·
+            ยังไม่มา <strong style={{ color: "var(--danger)" }}>{people.length - inCount}</strong> คน
+          </div>
+          <label style={{ marginLeft: "auto", fontSize: 13, display: "flex", gap: 6, alignItems: "center", cursor: "pointer" }}>
+            <input type="checkbox" checked={auto} onChange={e => { setAuto(e.target.checked); try { localStorage.setItem("govCheckinAuto", e.target.checked ? "1" : "0"); } catch (er) {} }} />
+            ยืนยันอัตโนมัติเมื่อชื่อตรง (ไม่ต้องกดปุ่ม)
+          </label>
+        </div>
+        <IdCardPanel reader={reader} />
+        {last && (
+          <div style={{ display: "flex", gap: 16, alignItems: "flex-start", flexWrap: "wrap", padding: 12, borderRadius: 10,
+            border: `2px solid ${lastMatches.length ? "var(--success)" : "var(--danger)"}` }}>
+            {last.card.photo
+              ? <img src={last.card.photo} style={{ width: 120, height: 144, objectFit: "cover", borderRadius: 8, border: "1px solid var(--border)" }} />
+              : <div style={{ width: 120, height: 144, borderRadius: 8, background: "var(--surface)", display: "flex", alignItems: "center", justifyContent: "center", fontSize: 40 }}>👤</div>}
+            <div style={{ flex: 1, minWidth: 220 }}>
+              <div style={{ fontSize: 12, color: "var(--text-dim)" }}>ชื่อจากบัตรประชาชน</div>
+              <div style={{ fontSize: 20, fontWeight: 700, marginBottom: 8 }}>{last.card.prefix}{last.card.first_name} {last.card.last_name}</div>
+              {!lastMatches.length && (
+                <div style={{ color: "var(--danger)", fontWeight: 600 }}>❌ ไม่พบชื่อนี้ในรายชื่อชุด "{sheetName}" — ตรวจชุดข้อมูล หรือค้นหาด้านล่างแล้วกดรายงานตัวเอง</div>
+              )}
+              {lastMatches.map(r => (
+                <div key={r.id} style={{ display: "flex", gap: 12, alignItems: "center", flexWrap: "wrap", marginTop: 6 }}>
+                  <span>รหัสสอบ <strong className="mono" style={{ fontSize: 18 }}>{r.code}</strong> · {r.name}</span>
+                  {r.checkin
+                    ? <span className="chip" style={{ background: "var(--success-soft)", color: "var(--success)" }}>✓ รายงานตัวแล้ว {govTime(r.checkin)}</span>
+                    : <button className="btn btn-primary" onClick={() => setCheckin(r.id, true, "card")}>✓ ยืนยันรายงานตัว</button>}
+                </div>
+              ))}
+              {lastMatches.length > 1 && <div style={{ fontSize: 12, color: "var(--warn)", marginTop: 6 }}>⚠️ ชื่อซ้ำกัน {lastMatches.length} คน — ตรวจรหัสสอบให้ถูกคน</div>}
+              <div style={{ fontSize: 12, color: "var(--text-dim)", marginTop: 8 }}>กรรมการเทียบหน้าผู้สอบกับรูปในบัตรก่อนยืนยัน · รูปไม่ถูกบันทึกเก็บไว้</div>
+            </div>
+          </div>
+        )}
+      </Card>
+
+      <Card style={{ padding: 0, overflow: "hidden" }}>
+        <div style={{ display: "flex", gap: 8, flexWrap: "wrap", padding: 12, alignItems: "center" }}>
+          <input className="input" style={{ flex: 1, minWidth: 180 }} placeholder="ค้นหารหัสสอบ / ชื่อ" value={search} onChange={e => setSearch(e.target.value)} />
+          {[["all", "ทั้งหมด"], ["in", "มาแล้ว"], ["out", "ยังไม่มา"]].map(([k, l]) => (
+            <button key={k} className={`btn btn-sm ${filter === k ? "btn-primary" : "btn-ghost"}`} onClick={() => setFilter(k)}>{l}</button>
+          ))}
+        </div>
+        <div style={{ overflowX: "auto" }}>
+          <table style={{ width: "100%", borderCollapse: "collapse", fontSize: 14 }}>
+            <thead>
+              <tr style={{ background: "var(--surface)" }}>
+                <th style={{ ...govTh, width: 110 }}>รหัสสอบ</th>
+                <th style={{ ...govTh, textAlign: "left" }}>ชื่อ-นามสกุล</th>
+                <th style={{ ...govTh, width: 190 }}>สถานะ</th>
+                <th style={{ ...govTh, width: 130 }}></th>
+              </tr>
+            </thead>
+            <tbody>
+              {list.map(r => (
+                <tr key={r.id} style={{ borderBottom: "1px solid var(--border)", background: r.checkin ? "var(--success-soft)" : undefined }}>
+                  <td style={{ padding: 8, textAlign: "center" }} className="mono">{r.code}</td>
+                  <td style={{ padding: 8 }}>{r.name}</td>
+                  <td style={{ padding: 8, textAlign: "center", fontSize: 13 }}>
+                    {r.checkin ? <span style={{ color: "var(--success)", fontWeight: 600 }}>✓ มาแล้ว {govTime(r.checkin)} {r.checkin_via === "card" ? "💳" : "✍️"}</span>
+                      : <span style={{ color: "var(--text-mute)" }}>ยังไม่มา</span>}
+                  </td>
+                  <td style={{ padding: 8, textAlign: "center" }}>
+                    {r.checkin
+                      ? <button className="btn btn-ghost btn-sm" onClick={() => confirm(`ยกเลิกการรายงานตัวของ ${r.code} ${r.name}?`) && setCheckin(r.id, false)}>ยกเลิก</button>
+                      : <button className="btn btn-ghost btn-sm" onClick={() => setCheckin(r.id, true, "manual")}>✍️ รายงานตัว</button>}
+                  </td>
+                </tr>
+              ))}
+              {!list.length && <tr><td colSpan={4} style={{ padding: 20, textAlign: "center", color: "var(--text-dim)" }}>ไม่มีรายชื่อ</td></tr>}
+            </tbody>
+          </table>
+        </div>
+        <div style={{ display: "flex", gap: 8, flexWrap: "wrap", padding: 12 }}>
+          <button className="btn btn-accent btn-sm" onClick={exportCSV}><i className="fa-solid fa-file-excel" /> ส่งออกรายชื่อมา/ขาดสอบ</button>
+          <button className="btn btn-ghost btn-sm" onClick={() => window.print()}><i className="fa-solid fa-print" /> พิมพ์บัญชีลงลายมือชื่อ</button>
+          <button className="btn btn-ghost btn-sm" style={{ color: "var(--danger)", marginLeft: "auto" }} onClick={clearAll}><i className="fa-solid fa-eraser" /> ล้างการรายงานตัว</button>
+        </div>
+      </Card>
+      <p style={{ fontSize: 12, color: "var(--text-dim)", marginTop: 12, lineHeight: 1.7 }}>
+        💳 = รายงานตัวด้วยบัตรประชาชน · ✍️ = กรรมการกดรายงานตัวให้ (ไม่มีบัตร/อ่านบัตรไม่ได้) · จับคู่ด้วยชื่อ-นามสกุล (ไม่สนคำนำหน้า/ช่องว่าง) ·
+        ระบบไม่อ่านเลขบัตรประชาชน · เตรียมรายชื่อก่อนวันสอบด้วย "วางจาก Excel" (รหัสสอบ + ชื่อ ยังไม่ต้องมีคะแนน)
+      </p>
+    </>
+  );
+}
+
+function GovSigninSheet({ rows, sheetName }) {
+  const list = rows.filter(r => r.code || r.name).sort(govCodeSort);
+  const c = { border: "0.3mm solid #000", padding: "0 3mm", height: "9mm" };
+  return (
+    <div style={{ fontFamily: "'IBM Plex Sans Thai', sans-serif", color: "#000", padding: "10mm" }}>
+      <h2 style={{ textAlign: "center", margin: "0 0 4px", fontSize: "16pt" }}>บัญชีลงลายมือชื่อผู้เข้าสอบ</h2>
+      <div style={{ textAlign: "center", fontSize: "12pt" }}>{sheetName}</div>
+      <div style={{ textAlign: "center", margin: "2mm 0 6mm", fontSize: "11pt" }}>วันที่สอบ ........................................ ห้องสอบ ....................</div>
+      <table style={{ width: "100%", borderCollapse: "collapse", fontSize: "11pt" }}>
+        <thead>
+          <tr>{["ที่", "รหัสสอบ", "ชื่อ-นามสกุล", "ลายมือชื่อ", "หมายเหตุ"].map(h => <th key={h} style={{ ...c, textAlign: "center" }}>{h}</th>)}</tr>
+        </thead>
+        <tbody>
+          {list.map((r, i) => (
+            <tr key={r.id} style={{ pageBreakInside: "avoid" }}>
+              <td style={{ ...c, textAlign: "center", width: "10mm" }}>{i + 1}</td>
+              <td style={{ ...c, textAlign: "center", width: "25mm" }}>{r.code}</td>
+              <td style={c}>{r.name}</td>
+              <td style={{ ...c, width: "45mm" }}></td>
+              <td style={{ ...c, width: "28mm", textAlign: "center", fontSize: "9pt" }}>{r.checkin ? `มา ${govTime(r.checkin)}` : ""}</td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+      <div style={{ marginTop: "10mm", display: "flex", justifyContent: "space-around", fontSize: "11pt" }}>
+        <div>ลงชื่อ ..................................... กรรมการคุมสอบ</div>
+        <div>ลงชื่อ ..................................... กรรมการคุมสอบ</div>
+      </div>
+    </div>
+  );
+}

@@ -46,6 +46,7 @@
 - **ตั้งใจไม่อ่านเลขบัตร/วันเกิด/ที่อยู่** (PDPA + DB เปิด public) · CORS อนุญาตเฉพาะ origin netlify + localhost:3456 (เช็คฝั่ง server ด้วย) + ตอบ `Access-Control-Allow-Private-Network`
 - เปิดใช้: `start.cmd` (ครั้งคราว) หรือ `install-autostart.cmd` (Task Scheduler `FaceAttendance-IDCard` AtLogOn hidden) · คู่มือ `idcard-bridge/อ่านก่อน.txt`
 - เว็บ: `useIdCardReader(onCard)` + `<IdCardPanel>` เปิดต่อเครื่องด้วยปุ่ม (localStorage `idcardEnabled`, ไม่ poll ถ้าไม่เปิด — กันเบราว์เซอร์ถามสิทธิ์ local network กับทุกคน) poll /status 1.5 วิ (ออฟไลน์ 5 วิ) เจอบัตรใหม่ → /read อัตโนมัติ
+- จัดลำดับคะแนนสอบ → แท็บ "📋 รายงานตัววันสอบ" (`GovCheckin`): เสียบบัตร → จับคู่ชื่อกับแถวในชุด (`govNameKey` ตัดคำนำหน้า นาย/นาง/นางสาว/น.ส./ด.ช./ด.ญ./ว่าที่ร้อยตรี(หญิง)/ดร. + ช่องว่าง/จุด, ตรงกันหรือ endsWith) → แสดงรูปบัตรให้กรรมการเทียบหน้า → ปุ่มยืนยัน (หรือติ๊กยืนยันอัตโนมัติ localStorage `govCheckinAuto`) · เก็บ `row.checkin` (ISO) + `checkin_via` card/manual ใน localStorage เดิม · รูปไม่เก็บ · กรรมการกดรายงานตัวเองได้ · ส่งออก CSV มา/ขาด · ปุ่มพิมพ์ในแท็บนี้ = บัญชีลงลายมือชื่อ (`GovSigninSheet`, เรียงรหัสสอบ)
 - หน้าลงทะเบียนนักเรียน: กรอกคำนำหน้า/ชื่อ/นามสกุลให้ (คำนำหน้าที่ไม่อยู่ในรายการ เช่น นาง เพิ่มเข้าตัวเลือก) + ปุ่ม "ใช้เป็นรูปใบหน้า" (detectFace จากรูปบัตร → ใส่เป็นรูปแรก = photo_url)
 
 ## ระบบสอบ
@@ -122,6 +123,7 @@
 - ตอนผู้ใช้สั่งอัป: รัน SQL ที่ค้าง → `git checkout main && git pull && git merge --ff-only pending && git push` → ลบ branch: `git push origin --delete pending` และ `git branch -d pending`
 1. นักเรียนคาดว่าจะลาออก (`students.leaving`) — **ต้องให้ผู้ใช้รัน `migration-phase-e.sql` ใน Supabase ก่อน push** แล้วค่อย push
 2. เครื่องอ่านบัตรประชาชน ข้อ 1 (ลงทะเบียนจากบัตร) — ไม่ต้องรัน SQL · โปรแกรมตัวกลางต้องเปิดในเครื่องที่เสียบเครื่องอ่าน
+3. รายงานตัววันสอบพนักงานราชการด้วยบัตรประชาชน (แท็บในจัดลำดับคะแนนสอบ) — ไม่ต้องรัน SQL
 - ก่อนอัป: เช็คว่ายังมีอะไรเพิ่มในรายการนี้ → ยืนยัน SQL → push ครั้งเดียว (15 เครดิต) → ลบรายการที่อัปแล้วออกจากหัวข้อนี้
 
 ## งานค้าง / ไอเดียถัดไป
