@@ -19,11 +19,6 @@ function ScreenRegisterStudent({ onNavigate, showToast }) {
   const basePrefixes = ["เด็กชาย", "เด็กหญิง", "นาย", "นางสาว"];
   const prefixOptions = basePrefixes.includes(form.prefix) ? basePrefixes : [...basePrefixes, form.prefix];
 
-  // ---- อ่านจากบัตรประชาชน: กรอกคำนำหน้า/ชื่อ/นามสกุลให้เท่านั้น (ไม่ขอรูปจากบัตร — ลดความเสี่ยง PDPA) ----
-  const idcard = useIdCardReader((d) => {
-    setForm(f => ({ ...f, prefix: d.prefix || f.prefix, first_name: d.first_name, last_name: d.last_name }));
-    showToast(`อ่านบัตรแล้ว: ${d.prefix}${d.first_name} ${d.last_name}`, "success");
-  }, { photo: false });
   // ข้อมูลใบหน้าเป็นข้อมูลอ่อนไหว — ต้องยืนยันว่าได้รับความยินยอมจากผู้ปกครองก่อนบันทึก
   const [consent, setConsent] = React.useState(false);
 
@@ -192,12 +187,6 @@ function ScreenRegisterStudent({ onNavigate, showToast }) {
         <Card>
           <h3 style={{ margin: "0 0 20px", fontSize: 16, fontWeight: 600 }}>ข้อมูลนักเรียน</h3>
 
-          <IdCardPanel reader={idcard} notice={{
-            title: "แจ้งการใช้ข้อมูลจากบัตรประชาชน — ลงทะเบียนนักเรียน",
-            purpose: "กรอกคำนำหน้า ชื่อ และนามสกุลของนักเรียนให้ถูกต้องตามบัตร เพื่อลงทะเบียนเข้าระบบเช็คชื่อเข้าเรียนและระบบสอบของโรงเรียน (หน้านี้ไม่ใช้รูปจากบัตร — รูปใบหน้าถ่ายด้วยกล้องแยกต่างหาก)",
-            keep: "บันทึกเฉพาะคำนำหน้า ชื่อ และนามสกุล ในฐานข้อมูลของระบบตลอดช่วงที่นักเรียนศึกษาอยู่ และลบได้เมื่อนักเรียนจบหรือย้ายออก · รูปบนบัตรไม่ถูกอ่านและไม่ถูกบันทึก",
-            extra: "ข้อมูลใบหน้าเป็นข้อมูลอ่อนไหว ควรได้รับความยินยอมจากนักเรียนและผู้ปกครองก่อนลงทะเบียน",
-          }} />
           <div className="field" style={{ marginBottom: 14 }}>
             <label>รหัสนักเรียน</label>
             <input className="input" placeholder="เช่น 65001" value={form.student_code}
