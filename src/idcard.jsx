@@ -81,33 +81,73 @@ const IDCARD_DATA_READ = "คำนำหน้า ชื่อ นามสก�
 const IDCARD_CONTROLLER = "โรงเรียนราชประชานุเคราะห์ 60 จังหวัดเชียงใหม่";
 
 function IdCardNotice({ notice }) {
-  const [open, setOpen] = React.useState(true);
+  const [open, setOpen] = React.useState(() => {
+    try { return localStorage.getItem("idcardNoticeOpen") !== "0"; } catch (e) { return true; }
+  });
   if (!notice) return null;
+  const toggle = () => setOpen(o => { try { localStorage.setItem("idcardNoticeOpen", o ? "0" : "1"); } catch (e) {} return !o; });
+  const chip = (bg, color) => ({ display: "inline-flex", alignItems: "center", gap: 4, padding: "2px 9px", borderRadius: 999,
+    fontSize: 11.5, fontWeight: 600, background: bg, color, margin: "4px 4px 0 0" });
   const items = [
-    ["วัตถุประสงค์", notice.purpose],
-    ["ข้อมูลที่อ่านจากบัตร", IDCARD_DATA_READ],
-    ["การจัดเก็บ", notice.keep],
-    ["ผู้ควบคุมข้อมูล", IDCARD_CONTROLLER + " — เจ้าของข้อมูลขอดู แก้ไข หรือลบข้อมูลของตนได้ที่ผู้ดูแลระบบของโรงเรียน"],
-    ["ทางเลือก", "เจ้าของบัตรแจ้งไม่ประสงค์ให้อ่านบัตรได้ เจ้าหน้าที่จะตรวจและกรอกข้อมูลให้ด้วยวิธีปกติแทน"],
-    ...(notice.extra ? [["หมายเหตุ", notice.extra]] : []),
+    { icon: "fa-bullseye", color: "var(--primary)", label: "วัตถุประสงค์", body: notice.purpose },
+    { icon: "fa-id-card", color: "var(--accent)", label: "ข้อมูลที่อ่านจากบัตร", body: (
+      <>
+        <div>
+          {["คำนำหน้า", "ชื่อ", "นามสกุล", "รูปถ่าย"].map(t => <span key={t} style={chip("var(--accent-soft)", "var(--accent)")}>✓ {t}</span>)}
+        </div>
+        <div>
+          {["เลขบัตรประชาชน", "วันเกิด", "ที่อยู่"].map(t => <span key={t} style={chip("var(--success-soft)", "var(--success)")}>✕ ไม่อ่าน{t}</span>)}
+        </div>
+      </>
+    ) },
+    { icon: "fa-database", color: "#7c3aed", label: "การจัดเก็บ", body: notice.keep },
+    { icon: "fa-building-columns", color: "var(--accent)", label: "ผู้ควบคุมข้อมูล",
+      body: IDCARD_CONTROLLER + " — เจ้าของข้อมูลขอดู แก้ไข หรือลบข้อมูลของตนได้ที่ผู้ดูแลระบบของโรงเรียน" },
+    { icon: "fa-hand", color: "var(--success)", label: "ทางเลือกของเจ้าของบัตร",
+      body: "ไม่ประสงค์ให้อ่านบัตรด้วยเครื่องได้ — เจ้าหน้าที่จะตรวจบัตรด้วยตาและกรอกข้อมูลให้แทน" },
   ];
   return (
-    <div style={{ marginBottom: 12, padding: "10px 12px", borderRadius: 10, background: "var(--accent-soft, #eaf2fb)",
-      border: "1px solid var(--accent)", fontSize: 12.5, lineHeight: 1.65 }}>
-      <div style={{ display: "flex", alignItems: "center", gap: 8, cursor: "pointer", fontWeight: 600, color: "var(--accent)" }}
-        onClick={() => setOpen(o => !o)}>
-        <span>🔒 {notice.title || "แจ้งการใช้ข้อมูลส่วนบุคคลจากบัตรประชาชน"}</span>
-        <span style={{ marginLeft: "auto", fontWeight: 400, fontSize: 12 }}>{open ? "ย่อ ▲" : "อ่าน ▼"}</span>
+    <div style={{ marginBottom: 14, borderRadius: 14, background: "var(--card, #fff)", border: "1px solid var(--border)",
+      borderLeft: "4px solid var(--accent)", boxShadow: "var(--shadow-lg)", overflow: "hidden" }}>
+      <div onClick={toggle} style={{ display: "flex", alignItems: "center", gap: 12, padding: "12px 14px", cursor: "pointer",
+        background: "linear-gradient(90deg, var(--accent-soft), transparent 70%)" }}>
+        <div style={{ width: 38, height: 38, borderRadius: 10, background: "var(--accent)", color: "#fff", flexShrink: 0,
+          display: "flex", alignItems: "center", justifyContent: "center", fontSize: 17 }}>
+          <i className="fa-solid fa-shield-halved" />
+        </div>
+        <div style={{ flex: 1, minWidth: 0 }}>
+          <div style={{ fontWeight: 700, fontSize: 14, color: "var(--accent)" }}>{notice.title || "แจ้งการใช้ข้อมูลส่วนบุคคลจากบัตรประชาชน"}</div>
+          <div style={{ fontSize: 12, color: "var(--text-dim)" }}>ตาม พ.ร.บ.คุ้มครองข้อมูลส่วนบุคคล พ.ศ. 2562</div>
+        </div>
+        <span style={{ fontSize: 12, color: "var(--accent)", whiteSpace: "nowrap" }}>
+          {open ? "ย่อ" : "อ่านรายละเอียด"} <i className={`fa-solid fa-chevron-${open ? "up" : "down"}`} />
+        </span>
       </div>
       {open && (
-        <>
-          <div style={{ color: "var(--text-dim)", margin: "2px 0 6px" }}>ตามพระราชบัญญัติคุ้มครองข้อมูลส่วนบุคคล พ.ศ. 2562 — โปรดแจ้งให้เจ้าของบัตรทราบก่อนเสียบบัตร</div>
-          {items.map(([k, v]) => (
-            <div key={k} style={{ display: "flex", gap: 8 }}>
-              <strong style={{ flexShrink: 0, width: 128 }}>{k}</strong><span>{v}</span>
+        <div style={{ padding: "4px 14px 14px" }}>
+          <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(260px, 1fr))", gap: 10, marginTop: 8 }}>
+            {items.map(it => (
+              <div key={it.label} style={{ display: "flex", gap: 10, padding: "10px 12px", borderRadius: 10, background: "var(--surface)" }}>
+                <div style={{ width: 28, height: 28, borderRadius: 8, flexShrink: 0, display: "flex", alignItems: "center", justifyContent: "center",
+                  color: it.color, background: "var(--card, #fff)", border: "1px solid var(--border)", fontSize: 13 }}>
+                  <i className={`fa-solid ${it.icon}`} />
+                </div>
+                <div style={{ fontSize: 12.5, lineHeight: 1.6, minWidth: 0 }}>
+                  <div style={{ fontWeight: 700, fontSize: 12, color: "var(--text-dim)", marginBottom: 1 }}>{it.label}</div>
+                  <div>{it.body}</div>
+                </div>
+              </div>
+            ))}
+          </div>
+          {notice.extra && (
+            <div style={{ marginTop: 10, padding: "8px 12px", borderRadius: 10, background: "var(--warn-soft)", color: "var(--text)", fontSize: 12.5 }}>
+              <i className="fa-solid fa-triangle-exclamation" style={{ color: "var(--warn)", marginRight: 6 }} />{notice.extra}
             </div>
-          ))}
-        </>
+          )}
+          <div style={{ marginTop: 10, fontSize: 12, color: "var(--text-dim)", display: "flex", alignItems: "center", gap: 6 }}>
+            <i className="fa-solid fa-bullhorn" style={{ color: "var(--primary)" }} /> โปรดแจ้งให้เจ้าของบัตรทราบก่อนเสียบบัตรทุกครั้ง
+          </div>
+        </div>
       )}
     </div>
   );
