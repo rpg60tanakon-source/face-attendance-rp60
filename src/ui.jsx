@@ -25,6 +25,11 @@ const NAV_GROUPS = [
       { key: "exam-results", icon: "fa-solid fa-trophy", label: "ผลสอบ", admin: true },
       { key: "exam-manage", icon: "fa-solid fa-file-arrow-up", label: "จัดการข้อสอบ", admin: true },
       { key: "omr", icon: "fa-solid fa-table-cells", label: "กระดาษคำตอบ", admin: true },
+    ],
+  },
+  {
+    title: "การสอบแข่งขัน", icon: "fa-solid fa-medal",
+    items: [
       { key: "gov-rank", icon: "fa-solid fa-ranking-star", label: "จัดลำดับคะแนนสอบ", admin: true },
     ],
   },

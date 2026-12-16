@@ -52,6 +52,9 @@ function ScreenGovRank({ showToast }) {
   const [checkinPrint, setCheckinPrint] = React.useState("signin"); // signin | notice
   const [pasteOpen, setPasteOpen] = React.useState(false);
   const [pasteText, setPasteText] = React.useState("");
+  const [pasteMode, setPasteMode] = React.useState("score"); // score = วางคะแนน, roster = นำเข้ารายชื่อผู้เข้าสอบ
+  const rosterFileRef = React.useRef(null);
+  const openPaste = (mode) => { setPasteMode(mode); setPasteOpen(true); };
   const fileRef = React.useRef(null);
 
   // บันทึกอัตโนมัติทุกครั้งที่แก้
@@ -129,10 +132,17 @@ function ScreenGovRank({ showToast }) {
     const add = parseLines(pasteText);
     if (!add.length) { showToast("ไม่พบข้อมูล — วางเป็นคอลัมน์: รหัสสอบ, ชื่อ-นามสกุล, ภาค ก, ภาค ข, ภาค ค", "error"); return; }
     const has = rows.filter(r => r.code || r.name || r.a || r.b || r.c);
-    if (replace && has.length && !confirm(`แทนที่ข้อมูลเดิม ${has.length} คน ด้วยข้อมูลใหม่ ${add.length} คน หรือไม่?`)) return;
-    setRows(replace ? add : [...has, ...add]);
+    if (replace && has.length && !confirm(`แทนที่ข้อมูลเดิม ${has.length} คน ด้วยข้อมูลใหม่ ${add.length} คน หรือไม่?${pasteMode === "roster" ? "\n(คะแนนและการรายงานตัวเดิมจะหายทั้งหมด)" : ""}`)) return;
+    let list = add, skipped = 0;
+    if (!replace && pasteMode === "roster") {
+      // นำเข้ารายชื่อ: ข้ามคนที่มีรหัสสอบนี้อยู่แล้ว (กันนำเข้าซ้ำ)
+      const codes = new Set(has.map(r => String(r.code).trim()).filter(Boolean));
+      list = add.filter(r => !r.code || !codes.has(String(r.code).trim()));
+      skipped = add.length - list.length;
+    }
+    setRows(replace ? list : [...has, ...list]);
     setPasteText(""); setPasteOpen(false);
-    showToast(`${replace ? "แทนที่ด้วย" : "เพิ่ม"} ${add.length} คนแล้ว`, "success");
+    showToast(`${replace ? "แทนที่ด้วย" : "เพิ่ม"} ${list.length} คนแล้ว${skipped ? ` · ข้าม ${skipped} คนที่มีรหัสสอบอยู่แล้ว` : ""}`, "success");
   };
   const clearRows = () => {
     const has = rows.filter(r => r.code || r.name || r.a || r.b || r.c).length;
@@ -181,7 +191,7 @@ function ScreenGovRank({ showToast }) {
         const body = /ลำดับ/.test(header)
           ? lines.slice(1).map(l => l.split(",").slice(1).join(",")).join("\n")
           : text;
-        setPasteText(body); setPasteOpen(true);
+        setPasteText(body); setPasteOpen(true); // pasteMode ถูกตั้งก่อนเปิดไฟล์
       }
     };
     rd.readAsText(f, "utf-8");
@@ -235,7 +245,7 @@ function ScreenGovRank({ showToast }) {
         </p>
         <div style={{ display: "flex", gap: 8, flexWrap: "wrap", marginTop: 8 }}>
           <button className="btn btn-ghost btn-sm" onClick={exportBackup}><i className="fa-solid fa-download" /> สำรองข้อมูล (ทุกชุด)</button>
-          <button className="btn btn-ghost btn-sm" onClick={() => fileRef.current && fileRef.current.click()}><i className="fa-solid fa-upload" /> นำเข้าไฟล์ (.csv / ไฟล์สำรอง)</button>
+          <button className="btn btn-ghost btn-sm" onClick={() => { setPasteMode("score"); fileRef.current && fileRef.current.click(); }}><i className="fa-solid fa-upload" /> นำเข้าไฟล์ (.csv / ไฟล์สำรอง)</button>
           <input ref={fileRef} type="file" accept=".csv,.json,.txt" style={{ display: "none" }} onChange={importFile} />
         </div>
       </Card>
@@ -257,6 +267,8 @@ function ScreenGovRank({ showToast }) {
 
       {view === "checkin" ? (
         <GovCheckin rows={rows} setRows={setRows} sheetName={sheet.name} showToast={showToast}
+          onImport={() => openPaste("roster")}
+          onImportFile={() => { setPasteMode("roster"); fileRef.current && fileRef.current.click(); }}
           onPrint={(d) => { setCheckinPrint(d); setTimeout(() => window.print(), 100); }} />
       ) : (<>
       <Card style={{ padding: 0, overflow: "hidden" }}>
@@ -310,7 +322,7 @@ function ScreenGovRank({ showToast }) {
         </div>
         <div style={{ display: "flex", gap: 8, flexWrap: "wrap", padding: 12 }}>
           <button className="btn btn-primary btn-sm" onClick={() => { setView("entry"); setRows(rs => [...rs, govNewRow()]); }}>+ เพิ่มผู้สอบ</button>
-          <button className="btn btn-ghost btn-sm" onClick={() => setPasteOpen(true)}><i className="fa-solid fa-paste" /> วางจาก Excel</button>
+          <button className="btn btn-ghost btn-sm" onClick={() => openPaste("score")}><i className="fa-solid fa-paste" /> วางจาก Excel</button>
           <button className="btn btn-ghost btn-sm" style={{ color: "var(--danger)", marginLeft: "auto" }} onClick={clearRows}><i className="fa-solid fa-eraser" /> ล้างข้อมูลทั้งหมด</button>
         </div>
       </Card>
@@ -322,17 +334,26 @@ function ScreenGovRank({ showToast }) {
       </p>
       </>)}
 
-      <Modal open={pasteOpen} onClose={() => setPasteOpen(false)} title="วางข้อมูลจาก Excel">
+      <Modal open={pasteOpen} onClose={() => setPasteOpen(false)} title={pasteMode === "roster" ? "นำเข้ารายชื่อผู้เข้าสอบ" : "วางข้อมูลจาก Excel"}>
+        {pasteMode === "roster" ? (
+        <p style={{ fontSize: 13, color: "var(--text-dim)", marginTop: 0, lineHeight: 1.7 }}>
+          ใน Excel เลือก 2 คอลัมน์: <strong>รหัสสอบ · ชื่อ-นามสกุล</strong> (ยังไม่ต้องมีคะแนน) → กด Ctrl+C แล้วมาวางในช่องนี้ (Ctrl+V)
+          <br />มีคอลัมน์ลำดับนำหน้า หรือแยกชื่อ/นามสกุลคนละคอลัมน์ก็วางได้ · กด "เพิ่มต่อท้าย" จะข้ามคนที่มีรหัสสอบอยู่แล้วให้เอง
+          <br /><button className="btn btn-ghost btn-sm" style={{ marginTop: 6 }} onClick={() => fileRef.current && fileRef.current.click()}>
+            <i className="fa-solid fa-upload" /> หรือเลือกไฟล์ .csv</button>
+        </p>
+        ) : (
         <p style={{ fontSize: 13, color: "var(--text-dim)", marginTop: 0 }}>
           ใน Excel เลือก 5 คอลัมน์เรียงกัน: <strong>รหัสสอบ · ชื่อ-นามสกุล · ภาค ก · ภาค ข · ภาค ค</strong> → กด Ctrl+C แล้วมาวางในช่องนี้ (Ctrl+V)
           <br />มีคอลัมน์ลำดับนำหน้า หรือแยกชื่อ/นามสกุลคนละคอลัมน์ก็วางได้ ระบบจัดคอลัมน์ให้เอง
         </p>
+        )}
         <textarea className="textarea" style={{ minHeight: 200, fontFamily: "var(--mono)", fontSize: 13 }}
-          value={pasteText} onChange={e => setPasteText(e.target.value)} placeholder={"0001\tนายสมชาย ใจดี\t80\t75\t40"} />
+          value={pasteText} onChange={e => setPasteText(e.target.value)} placeholder={pasteMode === "roster" ? "0001\tนายสมชาย ใจดี\n0002\tนางสาวสมศรี มีสุข" : "0001\tนายสมชาย ใจดี\t80\t75\t40"} />
         <div style={{ display: "flex", gap: 8, justifyContent: "flex-end", marginTop: 12 }}>
           <button className="btn btn-ghost" onClick={() => setPasteOpen(false)}>ยกเลิก</button>
           <button className="btn btn-accent" onClick={() => doPaste(true)}>แทนที่ข้อมูลเดิม</button>
-          <button className="btn btn-primary" onClick={() => doPaste(false)}>เพิ่มต่อท้ายตาราง</button>
+          <button className="btn btn-primary" onClick={() => doPaste(false)}>{pasteMode === "roster" ? "เพิ่มต่อท้ายรายชื่อ" : "เพิ่มต่อท้ายตาราง"}</button>
         </div>
       </Modal>
 
@@ -382,7 +403,7 @@ const GOV_CHECKIN_NOTICE = {
   keep: "รูปบนบัตรแสดงบนจอชั่วคราวเท่านั้น ไม่บันทึก · บันทึกเฉพาะสถานะ \"มาสอบ\" และเวลารายงานตัว ไว้ในคอมพิวเตอร์เครื่องนี้ (ไม่ส่งขึ้นอินเทอร์เน็ต) ใช้ประกอบการดำเนินการสอบและประกาศผล แล้วลบเมื่อเสร็จสิ้นกระบวนการสรรหา",
 };
 
-function GovCheckin({ rows, setRows, sheetName, showToast, onPrint }) {
+function GovCheckin({ rows, setRows, sheetName, showToast, onPrint, onImport, onImportFile }) {
   const [last, setLast] = React.useState(null); // { card, matchIds }
   const [search, setSearch] = React.useState("");
   const [filter, setFilter] = React.useState("all"); // all | in | out
@@ -467,6 +488,7 @@ function GovCheckin({ rows, setRows, sheetName, showToast, onPrint }) {
 
       <Card style={{ padding: 0, overflow: "hidden" }}>
         <div style={{ display: "flex", gap: 8, flexWrap: "wrap", padding: 12, alignItems: "center" }}>
+          <button className="btn btn-primary" onClick={onImport}><i className="fa-solid fa-file-import" /> นำเข้ารายชื่อผู้เข้าสอบ</button>
           <input className="input" style={{ flex: 1, minWidth: 180 }} placeholder="ค้นหารหัสสอบ / ชื่อ" value={search} onChange={e => setSearch(e.target.value)} />
           {[["all", "ทั้งหมด"], ["in", "มาแล้ว"], ["out", "ยังไม่มา"]].map(([k, l]) => (
             <button key={k} className={`btn btn-sm ${filter === k ? "btn-primary" : "btn-ghost"}`} onClick={() => setFilter(k)}>{l}</button>
@@ -498,7 +520,15 @@ function GovCheckin({ rows, setRows, sheetName, showToast, onPrint }) {
                   </td>
                 </tr>
               ))}
-              {!list.length && <tr><td colSpan={4} style={{ padding: 20, textAlign: "center", color: "var(--text-dim)" }}>ไม่มีรายชื่อ</td></tr>}
+              {!list.length && <tr><td colSpan={4} style={{ padding: 24, textAlign: "center", color: "var(--text-dim)" }}>
+                {people.length ? "ไม่มีรายชื่อที่ตรงกับการค้นหา" : (
+                  <>
+                    <div style={{ marginBottom: 10 }}>ยังไม่มีรายชื่อผู้เข้าสอบในชุดนี้</div>
+                    <button className="btn btn-primary btn-sm" onClick={onImport}><i className="fa-solid fa-paste" /> วางรายชื่อจาก Excel</button>{" "}
+                    <button className="btn btn-ghost btn-sm" onClick={onImportFile}><i className="fa-solid fa-upload" /> เลือกไฟล์ .csv</button>
+                  </>
+                )}
+              </td></tr>}
             </tbody>
           </table>
         </div>
