@@ -9,6 +9,8 @@ const GOV_PARTS = [
   { key: "c", label: "ภาค ค", max: 50 },
 ];
 const GOV_STORE = "govRank:v1";
+// รหัสสอบที่ขึ้นต้นด้วย 0 (เช่น 01001) — ส่งออก CSV เป็น ="01001" ไม่งั้น Excel ตัด 0 ข้างหน้าทิ้ง
+const govCodeCsv = (code) => /^0\d/.test(String(code || "").trim()) ? `="${String(code).trim()}"` : (code || "");
 const govNewRow = () => ({ id: Math.random().toString(36).slice(2), code: "", name: "", a: "", b: "", c: "" });
 const govNewSheet = (name) => ({ id: Math.random().toString(36).slice(2), name, rows: [govNewRow()] });
 
@@ -113,7 +115,11 @@ function ScreenGovRank({ showToast }) {
   // หาคอลัมน์อัตโนมัติ: ช่องแรกที่มีตัวอักษร = ชื่อ (ชื่อ/นามสกุลแยกคอลัมน์ก็รวมให้),
   // ช่องก่อนหน้าชื่อ = รหัสสอบ (ถ้ามีคอลัมน์ลำดับนำหน้าจะข้ามไปเอง), ตัวเลข 3 ช่องหลังชื่อ = ก ข ค
   const parseLines = (text) => text.split(/\r?\n/).filter(l => l.trim()).map(l => {
-    const cells = (l.includes("\t") ? l.split("\t") : l.split(",")).map(v => (v || "").replace(/^"|"$/g, "").trim());
+    const cells = (l.includes("\t") ? l.split("\t") : l.split(",")).map(v => {
+      let x = (v || "").trim().replace(/^"|"$/g, "").trim();
+      if (/^=/.test(x)) x = x.replace(/^=/, "").replace(/"/g, "").trim(); // ="01001" จากไฟล์ที่ส่งออก
+      return x;
+    });
     const isText = (v) => /[A-Za-z฀-๿]/.test(v);
     let ni = cells.findIndex(isText);
     if (ni < 0) return null;
@@ -122,7 +128,9 @@ function ScreenGovRank({ showToast }) {
     if (/^[A-Za-zก-ฮ]{1,3}[-\s]?\d+$/.test(cells[ni]) && isText(cells[ni + 1] || "")) { code = cells[ni]; ni++; }
     let j = ni;
     const nameParts = [];
-    while (j < cells.length && isText(cells[j])) nameParts.push(cells[j++]);
+    // หยุดที่คอลัมน์สถานะของไฟล์รายงานตัวที่ส่งออก (มาสอบ/ขาดสอบ/...) ไม่ให้ไปต่อท้ายชื่อ
+    while (j < cells.length && isText(cells[j]) && !/^(มาสอบ|ขาดสอบ|บัตรประชาชน|กรรมการบันทึก)$/.test(cells[j])) nameParts.push(cells[j++]);
+    if (pasteMode === "roster") return { ...govNewRow(), code, name: nameParts.join(" ") }; // นำเข้ารายชื่อ: ไม่เอาคะแนน
     const nums = cells.slice(j).filter(v => v !== "").map(v => v.replace(/[^\d.]/g, ""));
     return { ...govNewRow(), code, name: nameParts.join(" "), a: nums[0] || "", b: nums[1] || "", c: nums[2] || "" };
   }).filter(r => r && (r.code || r.name))
@@ -163,7 +171,7 @@ function ScreenGovRank({ showToast }) {
     const q = (v) => `"${String(v ?? "").replace(/"/g, '""')}"`;
     const lines = [["ลำดับ", "รหัสสอบ", "ชื่อ-นามสกุล", ...parts.map(p => `${p.label} (${p.max})`), `รวม (${fullTotal})`].map(q).join(",")];
     [...ordered, ...rows.filter(r => !rank[r.id] && (r.code || r.name))].forEach(r => {
-      lines.push([rank[r.id] || "", r.code, r.name, r.a, r.b, r.c, govComplete(r, parts) ? govTotal(r) : ""].map(q).join(","));
+      lines.push([rank[r.id] || "", govCodeCsv(r.code), r.name, r.a, r.b, r.c, govComplete(r, parts) ? govTotal(r) : ""].map(q).join(","));
     });
     download(`ลำดับคะแนน_${sheet.name}.csv`, "﻿" + lines.join("\r\n"), "text/csv;charset=utf-8");
   };
@@ -433,7 +441,7 @@ function GovCheckin({ rows, setRows, sheetName, showToast, onPrint, onImport, on
   const exportCSV = () => {
     const qq = (v) => `"${String(v ?? "").replace(/"/g, '""')}"`;
     const lines = [["รหัสสอบ", "ชื่อ-นามสกุล", "สถานะ", "เวลารายงานตัว", "วิธี"].map(qq).join(",")];
-    [...people].sort(govCodeSort).forEach(r => lines.push([r.code, r.name, r.checkin ? "มาสอบ" : "ขาดสอบ",
+    [...people].sort(govCodeSort).forEach(r => lines.push([govCodeCsv(r.code), r.name, r.checkin ? "มาสอบ" : "ขาดสอบ",
       r.checkin ? new Date(r.checkin).toLocaleString("th-TH") : "", r.checkin_via === "card" ? "บัตรประชาชน" : r.checkin ? "กรรมการบันทึก" : ""].map(qq).join(",")));
     const a = document.createElement("a");
     a.href = URL.createObjectURL(new Blob(["\ufeff" + lines.join("\r\n")], { type: "text/csv;charset=utf-8" }));
