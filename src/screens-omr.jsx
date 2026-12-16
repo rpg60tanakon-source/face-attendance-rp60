@@ -298,7 +298,7 @@ function OmrScanner({ subject, showToast }) {
     const record = {
       subject_code: subject.code, subject_name: subject.name,
       room: who.room, student_name: who.name,
-      student_number: who.number,
+      student_number: normExamNo(who.number),
       score: correct, total: choiceQs.length + textPoints, auto_score: correct,
       needs_grading: hasText, graded: !hasText,
       answers, violations: 0, academic_year: DB.currentYear(),

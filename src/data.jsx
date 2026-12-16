@@ -16,6 +16,14 @@ const LEARNING_LOCATIONS = [
   "ห้องคอมพิวเตอร์พระราชทาน",
 ];
 
+// เลขที่/รหัสสอบในผลสอบ (exam_results.student_number เป็น TEXT ตั้งแต่ phase F)
+// เลขสั้น ≤ 3 หลัก = เลขที่ในห้อง → ตัด 0 นำหน้า (05 = 5) · ยาวกว่านั้น = รหัสสอบ เก็บตามที่พิมพ์ (01001)
+function normExamNo(v) {
+  const s = String(v ?? "").trim();
+  if (!s) return null;
+  return /^\d{1,3}$/.test(s) ? String(parseInt(s, 10)) : s;
+}
+
 const DB = {
   // ดึงทุกแถว — Supabase คืนได้ครั้งละไม่เกิน 1000 แถว จึงแบ่งหน้า (query ต้องเรียงลำดับคงที่)
   async _all(makeQuery) {

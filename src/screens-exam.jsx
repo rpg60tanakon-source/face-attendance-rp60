@@ -233,7 +233,7 @@ function ScreenExam({ showToast }) {
   // ---------- Flow: เริ่มสอบ ----------
   const startExam = () => {
     if (!name.trim()) { showToast("กรุณากรอกชื่อ-นามสกุล", "error"); return; }
-    if (!number.trim()) { showToast("กรุณากรอกเลขที่", "error"); return; }
+    if (!number.trim()) { showToast("กรุณากรอกเลขที่หรือรหัสสอบ", "error"); return; }
     setStage("exam");
     submittedRef.current = false;
     violationsRef.current = 0;
@@ -273,7 +273,7 @@ function ScreenExam({ showToast }) {
 
     const resultData = {
       subject_code: subject.code, subject_name: subject.name,
-      room, student_name: name.trim(), student_number: parseInt(number) || null,
+      room, student_name: name.trim(), student_number: normExamNo(number),
       score: autoScore, total: maxScore,          // score = คะแนนปัจจุบัน (ปรนัย จนกว่าครูจะตรวจอัตนัย)
       auto_score: autoScore,
       needs_grading: hasSubjective,
@@ -414,9 +414,9 @@ function ScreenExam({ showToast }) {
               onChange={e => setName(e.target.value)} />
           </div>
           <div className="field" style={{ marginBottom: 24 }}>
-            <label>เลขที่</label>
-            <input className="input" type="number" placeholder="เลขที่" value={number}
-              onChange={e => setNumber(e.target.value)} />
+            <label>เลขที่ / รหัสสอบ</label>
+            <input className="input" inputMode="numeric" placeholder="เลขที่ในห้อง หรือรหัสสอบ เช่น 01001" value={number}
+              onChange={e => setNumber(e.target.value.replace(/[^\dA-Za-z-]/g, ""))} />
           </div>
           <button className="btn btn-primary" style={{ width: "100%", height: 52, fontSize: 16 }}
             onClick={startExam}>

@@ -174,7 +174,7 @@ function ScreenExamResults({ showToast }) {
     if (sortBy === "number") {
       arr.sort((a, b) => {
         if (a.room !== b.room) return a.room.localeCompare(b.room, "th", { numeric: true });
-        return (a.student_number || 0) - (b.student_number || 0);
+        return String(a.student_number ?? "").localeCompare(String(b.student_number ?? ""), "th", { numeric: true });
       });
     } else if (sortBy === "score-desc") {
       arr.sort((a, b) => b.score - a.score);
@@ -218,7 +218,7 @@ function ScreenExamResults({ showToast }) {
     const rows = sorted.map(r => [
       r.academic_year || "",
       `${r.subject_code || ""} ${r.subject_name || ""}`.trim(),
-      r.room, r.student_number || "", r.student_name,
+      r.room, /^0\d/.test(String(r.student_number || "")) ? `=""${r.student_number}""` : (r.student_number || ""), r.student_name,
       (attempts[r.id] || {}).n || 1,
       r.score, r.total, ((r.score / r.total) * 100).toFixed(1) + "%",
       fmtTime(r.time_used_seconds), r.violations || 0,
