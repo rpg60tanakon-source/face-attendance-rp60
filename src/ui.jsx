@@ -22,7 +22,7 @@ const NAV_GROUPS = [
     title: "รายงานและข้อสอบ", icon: "fa-solid fa-folder-open",
     items: [
       { key: "reports", icon: "fa-solid fa-chart-column", label: "รายงานการเข้าเรียน", admin: true },
-      { key: "random", icon: "fa-solid fa-dice", label: "สุ่มนักเรียน" },
+      { key: "random", icon: "fa-solid fa-dice", label: "สุ่มนักเรียน", admin: true },
       { key: "exam-results", icon: "fa-solid fa-trophy", label: "ผลสอบ", admin: true },
       { key: "exam-manage", icon: "fa-solid fa-file-arrow-up", label: "จัดการข้อสอบ", admin: true },
       { key: "omr", icon: "fa-solid fa-table-cells", label: "กระดาษคำตอบ", admin: true },

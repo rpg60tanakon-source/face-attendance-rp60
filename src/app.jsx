@@ -67,7 +67,11 @@ function App() {
           </AdminGate>
         );
       case "random":
-        return <ScreenRandom showToast={showToast} />;
+        return (
+          <AdminGate isAdmin={isAdmin} onLoginClick={() => setLoginOpen(true)}>
+            <ScreenRandom showToast={showToast} />
+          </AdminGate>
+        );
       case "exam":
         return <ScreenExam showToast={showToast} />;
       case "exam-results":
