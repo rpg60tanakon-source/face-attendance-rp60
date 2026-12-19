@@ -91,6 +91,7 @@ function ScreenReports({ showToast }) {
 
   // ---- รายชื่อคนที่ไม่มาเรียน: นักเรียนในห้องที่ยังไม่มีบันทึกเช็คชื่อ (วันที่ + วิชาที่เลือก) ----
   const [absentOpen, setAbsentOpen] = React.useState(false);
+  const [randomOpen, setRandomOpen] = React.useState(false);
   const [absentLoading, setAbsentLoading] = React.useState(false);
   const [allStudents, setAllStudents] = React.useState(null);
   const normRoomKey = s => (s || "").replace(/[\s.]/g, "");
@@ -171,6 +172,9 @@ function ScreenReports({ showToast }) {
             <button className="btn btn-primary" onClick={openAbsent}>
               🙋 รายชื่อคนไม่มาเรียน
             </button>
+            <button className="btn btn-ghost" onClick={() => setRandomOpen(true)}>
+              🎲 สุ่มนักเรียน
+            </button>
             <button className="btn btn-accent" onClick={handleExportCSV}>
               📥 ดาวน์โหลด CSV
             </button>
@@ -223,6 +227,15 @@ function ScreenReports({ showToast }) {
             </div>
           </>
         )}
+      </Modal>
+
+      <Modal open={randomOpen} onClose={() => setRandomOpen(false)} title="สุ่มนักเรียนจากรายการที่แสดง" wide>
+        <p style={{ marginTop: 0, fontSize: 13, color: "var(--text-dim)" }}>
+          สุ่มจากคนที่เช็คชื่อตามตัวกรองตอนนี้: วันที่ <strong>{filterDate || "ทุกวัน"}</strong> · วิชา <strong>{subjectName}</strong> · {filterRoom ? <>ห้อง <strong>{filterRoom}</strong></> : "ทุกห้อง"}
+        </p>
+        <RandomPicker pool={randomPoolFromAttendance(filtered)}
+          storeKey={`${filterDate || "any"}|${filterSubject || "all"}|${filterRoom || "all"}`}
+          heading={[filterSubject && subjectName, filterRoom].filter(Boolean).join(" · ")} />
       </Modal>
 
       {/* Filters */}
