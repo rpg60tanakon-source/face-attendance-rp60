@@ -61,7 +61,11 @@ function App() {
       case "attendance":
         return <ScreenAttendance showToast={showToast} />;
       case "reports":
-        return <ScreenReports showToast={showToast} />;
+        return (
+          <AdminGate isAdmin={isAdmin} onLoginClick={() => setLoginOpen(true)}>
+            <ScreenReports showToast={showToast} />
+          </AdminGate>
+        );
       case "random":
         return <ScreenRandom showToast={showToast} />;
       case "exam":
