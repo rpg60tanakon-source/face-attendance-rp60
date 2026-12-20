@@ -680,20 +680,24 @@ function ScreenExam({ showToast }) {
     const passed = pct >= 50;
     const pending = result.needs_grading;
     const hidden = !!(subject && subject.hideScore); // โหมดไม่แจ้งคะแนน
-    const saved = !queue.has(result.id);
+    const saved = queue.isSent(result.id);
+    const expired = !saved && !queue.has(result.id); // เกิน 24 ชม. ลบออกจากเครื่องแล้ว
     const sending = queue.isSending(result.id);
     return (
       <div className="page-enter" style={{ maxWidth: 560, margin: "0 auto", padding: "40px 20px" }}>
         <Card style={{ textAlign: "center" }}>
           <div style={{ fontSize: 64, marginBottom: 8 }}>{!saved ? "📡" : hidden ? "✅" : pending ? "📝" : passed ? "🎉" : "📄"}</div>
           <h2 style={{ margin: "0 0 4px" }}>{saved ? "ส่งข้อสอบเรียบร้อย" : "ข้อสอบยังส่งไม่ถึงครู"}</h2>
-          {!saved && (
+          {expired && (
+            <p style={{ color: "var(--danger)", fontSize: 14 }}>เกิน 24 ชั่วโมงแล้ว ระบบลบคำตอบออกจากเครื่องนี้ กรุณาแจ้งครูผู้คุมสอบ</p>
+          )}
+          {!saved && !expired && (
             <div style={{
               padding: "14px 16px", borderRadius: 12, margin: "12px 0 16px", fontSize: 14, lineHeight: 1.7,
               background: "var(--danger-soft)", border: "2px solid var(--danger)",
             }}>
               <strong style={{ color: "var(--danger)" }}>อย่าปิดหน้านี้ และแจ้งครูผู้คุมสอบ</strong><br />
-              คำตอบเก็บไว้ในเครื่องนี้แล้ว ระบบจะส่งซ้ำให้เองเมื่ออินเทอร์เน็ตกลับมา
+              คำตอบเก็บไว้ในเครื่องนี้แล้ว ระบบจะส่งซ้ำให้เองเมื่ออินเทอร์เน็ตกลับมา (เก็บไว้ 24 ชั่วโมง)
               <button className="btn btn-primary" style={{ width: "100%", marginTop: 10 }} disabled={sending}
                 onClick={() => queue.send(result.id)}>
                 {sending ? "กำลังส่ง..." : "🔄 ส่งอีกครั้งตอนนี้"}

@@ -6,7 +6,7 @@
 
 const EXAM_OUTBOX_KEY = "examOutbox:v1";   // [{ record, queuedAt }]
 const EXAM_DRAFT_KEY = "examDrafts:v1";    // { id: draft }
-const EXAM_DRAFT_TTL = 48 * 3600 * 1000;   // เก็บข้อสอบที่ทำค้างไว้ 48 ชม.
+const EXAM_KEEP_MS = 24 * 3600 * 1000;     // เก็บในเครื่องไม่เกิน 24 ชม. (ทั้งข้อสอบที่ทำค้าง และที่ส่งไม่สำเร็จ)
 
 // crypto.randomUUID ใช้ไม่ได้บน http://IP → สร้างเองจาก getRandomValues
 function examUuid() {
@@ -24,7 +24,7 @@ const ExamDraft = {
   },
   list() {
     const all = this._all();
-    const live = Object.values(all).filter(d => Date.now() - d.startedAt < EXAM_DRAFT_TTL);
+    const live = Object.values(all).filter(d => Date.now() - d.startedAt < EXAM_KEEP_MS);
     if (live.length !== Object.keys(all).length) this._write(Object.fromEntries(live.map(d => [d.id, d])));
     return live.sort((a, b) => b.startedAt - a.startedAt);
   },
@@ -38,13 +38,22 @@ const ExamQueue = {
   _listeners: new Set(),
   _timer: null,
   _fails: 0,
+  _sent: new Set(),      // ชุดที่ส่งสำเร็จแล้วตั้งแต่เปิดหน้านี้
   viewingId: null,       // ชุดที่หน้าผลสอบกำลังแสดงอยู่ (ไม่ต้องขึ้นแถบเตือนซ้ำ)
 
   _stored() { try { return JSON.parse(localStorage.getItem(EXAM_OUTBOX_KEY)) || []; } catch (e) { return []; } },
   list() {
     const s = this._stored();
-    return [...s, ...this._mem.filter(m => !s.some(x => x.record.id === m.record.id))];
+    return [...s, ...this._mem.filter(m => !s.some(x => x.record.id === m.record.id))].filter(x => !this._old(x));
   },
+  _old(x) { return Date.now() - new Date(x.queuedAt).getTime() >= EXAM_KEEP_MS; },
+  // ลบชุดที่เกิน 24 ชม. ออกจากเครื่องจริง
+  _purge() {
+    const gone = [...this._stored(), ...this._mem].filter(x => this._old(x));
+    gone.forEach(x => this._remove(x.record.id));
+    if (gone.length) this._notify();
+  },
+  isSent(id) { return this._sent.has(id); },
   has(id) { return this.list().some(x => x.record.id === id); },
   subscribe(fn) { this._listeners.add(fn); return () => this._listeners.delete(fn); },
   _notify() { this._listeners.forEach(fn => fn()); },
@@ -68,7 +77,7 @@ const ExamQueue = {
   send(id, { retry = true } = {}) {
     if (this._sending.has(id)) return this._sending.get(id);
     const item = this.list().find(x => x.record.id === id);
-    if (!item) return Promise.resolve({ ok: true });
+    if (!item) return Promise.resolve({ ok: this._sent.has(id), error: "เกิน 24 ชั่วโมงแล้ว" });
     const p = (async () => {
       // ส่งซ้ำ: ใช้เวลาที่นักเรียนกดส่งจริง ไม่ใช่เวลาที่เน็ตกลับมา
       const d = new Date(item.queuedAt);
@@ -77,6 +86,7 @@ const ExamQueue = {
       try {
         await DB.submitExamResult(rec);
         this._remove(id);
+        this._sent.add(id);
         return { ok: true };
       } catch (e) {
         console.error("ส่งข้อสอบไม่สำเร็จ:", e);
@@ -96,6 +106,7 @@ const ExamQueue = {
   isSending(id) { return this._sending.has(id); },
 
   async flush() {
+    this._purge();
     for (const x of this.list()) await this.send(x.record.id);
   },
   // ลองใหม่ใน 5 → 10 → 20 → สูงสุด 60 วิ + สุ่มเหลื่อมกัน (ทั้งห้องจะได้ไม่ยิงพร้อมกัน)
@@ -108,6 +119,7 @@ const ExamQueue = {
 };
 
 // เปิดเว็บมาแล้วมีของค้าง / เน็ตกลับมา → ส่งเลย
+ExamQueue._purge();
 ExamQueue._schedule();
 window.addEventListener("online", () => { ExamQueue._fails = 0; setTimeout(() => ExamQueue.flush(), Math.random() * 3000); });
 window.addEventListener("beforeunload", (e) => {
