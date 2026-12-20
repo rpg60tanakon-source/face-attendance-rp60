@@ -67,6 +67,15 @@ function ScreenExam({ showToast }) {
   const submittedRef = React.useRef(false);
   const violationsRef = React.useRef(0);
   const answersRef = React.useRef({});
+  const draftRef = React.useRef(null); // ข้อมูลชุดที่กำลังสอบ (id, วิชา, ห้อง, ชื่อ, เวลาเริ่ม) สำหรับสำรองลงเครื่อง
+  const queue = useExamQueue();
+  React.useEffect(() => () => { ExamQueue.viewingId = null; ExamQueue._notify(); }, []);
+
+  // สำรองคำตอบลงเครื่อง — เรียกทุกครั้งที่ตอบ/มีการบันทึกการออกจากหน้า
+  const backupDraft = () => {
+    if (!draftRef.current || submittedRef.current) return;
+    ExamDraft.save({ ...draftRef.current, answers: answersRef.current, violations: violationsRef.current });
+  };
   const suppressViolationRef = React.useRef(false); // ระงับการนับตอนเปิดกล่องยืนยันของระบบเอง
 
   // เปิดกล่อง confirm ของระบบโดยไม่ให้ถูกนับเป็นการทุจริต
@@ -85,6 +94,7 @@ function ScreenExam({ showToast }) {
     const next = { ...answersRef.current, [index]: opt };
     answersRef.current = next;
     setAnswers(next);
+    backupDraft();
   };
 
   // ---------- ป้องกันการทุจริต (เรียกตอนเข้าโหมดสอบ) ----------
@@ -99,6 +109,7 @@ function ScreenExam({ showToast }) {
     if (submittedRef.current || suppressViolationRef.current) return;
     violationsRef.current += 1;
     setViolations(violationsRef.current);
+    backupDraft();
     showToast(`⚠️ ${msg} (ครั้งที่ ${violationsRef.current}) — บันทึกให้ครูแล้ว`, "error");
   };
 
@@ -202,8 +213,9 @@ function ScreenExam({ showToast }) {
   }, []);
 
   // ---------- ตัวจับเวลา ----------
-  const startTimer = () => {
-    startTimeRef.current = Date.now();
+  const submitRef = React.useRef(null); // ตัวล่าสุดเสมอ (ตัวจับเวลาไม่ค้างข้อมูลเก่า)
+  const startTimer = (startedAt, durationSec) => {
+    startTimeRef.current = startedAt;
     if (timerRef.current) clearInterval(timerRef.current);
     timerRef.current = setInterval(() => {
       const elapsed = Math.floor((Date.now() - startTimeRef.current) / 1000);
@@ -211,7 +223,7 @@ function ScreenExam({ showToast }) {
       if (remain <= 0) {
         setTimeLeft(0);
         clearInterval(timerRef.current);
-        handleSubmit(true); // หมดเวลา = ส่งอัตโนมัติ
+        submitRef.current(true); // หมดเวลา = ส่งอัตโนมัติ
       } else {
         setTimeLeft(remain);
       }
@@ -242,8 +254,58 @@ function ScreenExam({ showToast }) {
     setViolations(0);
     setFsLost(false);
     setTimeLeft(durationSec);
+    const startedAt = Date.now();
+    draftRef.current = {
+      id: examUuid(), subjectId: subject.id, code: subject.code, subjectName: subject.name,
+      room, name: name.trim(), number, startedAt, durationSec,
+    };
+    backupDraft();
     enableAntiCheat();
-    startTimer();
+    startTimer(startedAt, durationSec);
+  };
+
+  // ---------- Flow: กลับมาทำข้อสอบที่ค้าง (เครื่องดับ/รีเฟรช) ----------
+  const [drafts] = React.useState(() => ExamDraft.list().filter(d => !ExamQueue.has(d.id)));
+  const [resume, setResume] = React.useState(null);        // { draft, subject }
+  const [resumeNo, setResumeNo] = React.useState("");
+  const openResume = async (d) => {
+    setOpeningSubject(true);
+    try {
+      let s = (window.EXAM_SUBJECTS_BUILTIN || []).find(x => x.id === d.subjectId);
+      if (!s) {
+        const r = await DB.getExamSubject(d.subjectId);
+        s = { id: r.id, code: r.code, name: r.name, durationMinutes: r.duration_minutes,
+          rooms: r.rooms || {}, hideScore: !!r.hide_score, questions: r.questions || [] };
+      }
+      setResume({ draft: d, subject: s });
+      setResumeNo(""); setPassword("");
+      setStage("resume");
+    } catch (e) {
+      showToast("โหลดข้อสอบไม่สำเร็จ ลองใหม่อีกครั้ง: " + (e.message || ""), "error");
+    }
+    setOpeningSubject(false);
+  };
+  const confirmResume = () => {
+    const { draft: d, subject: s } = resume;
+    // เครื่องอาจใช้ร่วมกันหลายคน — ต้องรู้ทั้งรหัสห้องและเลขที่ของเจ้าของข้อสอบ
+    if (normExamNo(resumeNo) !== normExamNo(d.number) || password !== (s.rooms || {})[d.room]) {
+      showToast("เลขที่/รหัสสอบ หรือรหัสผ่านห้องไม่ถูกต้อง", "error"); return;
+    }
+    // ใช้เวลาเดิม ไม่ได้เวลาเพิ่ม · รีเฟรช/ปิดแท็บถูกนับเป็นการออกไปแล้วตอน visibilitychange ส่วนไฟดับไม่นับ
+    const remain = d.durationSec - Math.floor((Date.now() - d.startedAt) / 1000);
+    setSubject(s); setRoom(d.room); setName(d.name); setNumber(d.number);
+    submittedRef.current = false;
+    violationsRef.current = d.violations || 0;
+    answersRef.current = d.answers || {};
+    draftRef.current = d;
+    setAnswers(answersRef.current);
+    setViolations(violationsRef.current);
+    setFsLost(false);
+    setTimeLeft(Math.max(0, remain));
+    setStage("exam");
+    backupDraft();
+    if (remain > 0) enableAntiCheat();
+    startTimer(d.startedAt, d.durationSec); // หมดเวลาแล้ว → ส่งคำตอบที่สำรองไว้ทันที
   };
 
   // ---------- ส่งข้อสอบ ----------
@@ -272,6 +334,7 @@ function ScreenExam({ showToast }) {
       : 0;
 
     const resultData = {
+      id: draftRef.current.id,
       subject_code: subject.code, subject_name: subject.name,
       room, student_name: name.trim(), student_number: normExamNo(number),
       score: autoScore, total: maxScore,          // score = คะแนนปัจจุบัน (ปรนัย จนกว่าครูจะตรวจอัตนัย)
@@ -283,21 +346,20 @@ function ScreenExam({ showToast }) {
       academic_year: DB.currentYear(),
     };
 
+    // เก็บลงเครื่องก่อน แล้วค่อยส่ง — ส่งไม่ผ่าน ExamQueue จะส่งซ้ำเองจนสำเร็จ
+    ExamQueue.viewingId = resultData.id;
+    if (ExamQueue.add(resultData)) ExamDraft.remove(resultData.id);
     setSaving(true);
-    let savedOk = false;
-    try {
-      await DB.saveExamResult(resultData);
-      savedOk = true;
-    } catch (e) {
-      console.error("Save exam error:", e);
-      showToast("บันทึกผลไม่สำเร็จ: " + (e.message || e.details || ""), "error");
-    }
+    const { ok, error } = await ExamQueue.send(resultData.id, { retry: false });
+    if (!ok) showToast("ยังส่งข้อสอบไม่สำเร็จ ระบบจะส่งซ้ำให้อัตโนมัติ: " + error, "error");
     setSaving(false);
 
-    setResult({ ...resultData, auto, savedOk });
+    setResult({ ...resultData, auto });
     setStage("result");
     window.scrollTo(0, 0);
   };
+
+  submitRef.current = handleSubmit;
 
   const fmtTime = (sec) => {
     const m = Math.floor(sec / 60), s = sec % 60;
@@ -311,6 +373,27 @@ function ScreenExam({ showToast }) {
     return (
       <div className="page-enter" style={{ maxWidth: 620, margin: "0 auto", padding: "40px 20px" }}>
         <PageHeader title="เข้าสอบ" subtitle="เลือกวิชาที่จะสอบ" />
+        {drafts.length > 0 && (
+          <Card style={{ marginBottom: 16, border: "2px solid var(--primary)" }}>
+            <h3 style={{ margin: "0 0 4px", fontSize: 16, fontWeight: 600 }}>📌 มีข้อสอบที่ทำค้างไว้ในเครื่องนี้</h3>
+            <p style={{ margin: "0 0 12px", fontSize: 13, color: "var(--text-dim)" }}>
+              ถ้าเป็นของคุณ กดเพื่อทำต่อ คำตอบเดิมยังอยู่ (เวลาเดินต่อจากเดิม) · ถ้าไม่ใช่ เลือกวิชาด้านล่างได้ตามปกติ
+            </p>
+            {drafts.map(d => {
+              const over = Date.now() - d.startedAt >= d.durationSec * 1000;
+              return (
+                <button key={d.id} className="btn btn-ghost" disabled={openingSubject} onClick={() => openResume(d)}
+                  style={{ width: "100%", height: "auto", padding: "12px 14px", marginBottom: 8, justifyContent: "space-between", textAlign: "left" }}>
+                  <span>
+                    <strong>{d.name}</strong> · ห้อง {d.room}<br />
+                    <span style={{ fontSize: 12, color: "var(--text-dim)" }}>{d.code} {d.subjectName} · ตอบแล้ว {Object.keys(d.answers || {}).length} ข้อ</span>
+                  </span>
+                  <span style={{ color: "var(--primary)", fontWeight: 600 }}>{over ? "หมดเวลา — ส่งคำตอบ" : "ทำต่อ"} →</span>
+                </button>
+              );
+            })}
+          </Card>
+        )}
         <Card>
           <h3 style={{ margin: "0 0 16px", fontSize: 16, fontWeight: 600 }}>เลือกรายวิชา</h3>
           {loadingSubjects ? (
@@ -337,6 +420,33 @@ function ScreenExam({ showToast }) {
               ))}
             </div>
           )}
+        </Card>
+      </div>
+    );
+  }
+
+  // ----- Stage: ยืนยันตัวก่อนทำข้อสอบที่ค้างต่อ -----
+  if (stage === "resume" && resume) {
+    const d = resume.draft;
+    const over = Date.now() - d.startedAt >= d.durationSec * 1000;
+    return (
+      <div className="page-enter" style={{ maxWidth: 560, margin: "0 auto", padding: "40px 20px" }}>
+        <PageHeader title="เข้าสอบ" subtitle={`${d.code} - ${d.subjectName} · ห้อง ${d.room}`} />
+        <Card>
+          <h3 style={{ margin: "0 0 12px", fontSize: 16 }}>ทำข้อสอบต่อ: {d.name}</h3>
+          <div className="field" style={{ marginBottom: 14 }}>
+            <label>เลขที่ / รหัสสอบ ที่กรอกไว้ตอนเริ่มสอบ</label>
+            <input className="input" inputMode="numeric" value={resumeNo} autoFocus onChange={e => setResumeNo(e.target.value)} />
+          </div>
+          <div className="field" style={{ marginBottom: 20 }}>
+            <label>รหัสผ่านห้อง {d.room}</label>
+            <input className="input" type="password" value={password} onChange={e => setPassword(e.target.value)}
+              onKeyDown={e => e.key === "Enter" && confirmResume()} />
+          </div>
+          <div style={{ display: "flex", gap: 8, justifyContent: "space-between" }}>
+            <button className="btn btn-ghost" onClick={() => { setResume(null); setPassword(""); setStage("subject"); }}>← กลับ</button>
+            <button className="btn btn-primary" onClick={confirmResume}>{over ? "ส่งคำตอบที่ทำไว้" : "▶ ทำข้อสอบต่อ"}</button>
+          </div>
         </Card>
       </div>
     );
@@ -570,11 +680,26 @@ function ScreenExam({ showToast }) {
     const passed = pct >= 50;
     const pending = result.needs_grading;
     const hidden = !!(subject && subject.hideScore); // โหมดไม่แจ้งคะแนน
+    const saved = !queue.has(result.id);
+    const sending = queue.isSending(result.id);
     return (
       <div className="page-enter" style={{ maxWidth: 560, margin: "0 auto", padding: "40px 20px" }}>
         <Card style={{ textAlign: "center" }}>
-          <div style={{ fontSize: 64, marginBottom: 8 }}>{hidden ? "✅" : pending ? "📝" : passed ? "🎉" : "📄"}</div>
-          <h2 style={{ margin: "0 0 4px" }}>ส่งข้อสอบเรียบร้อย</h2>
+          <div style={{ fontSize: 64, marginBottom: 8 }}>{!saved ? "📡" : hidden ? "✅" : pending ? "📝" : passed ? "🎉" : "📄"}</div>
+          <h2 style={{ margin: "0 0 4px" }}>{saved ? "ส่งข้อสอบเรียบร้อย" : "ข้อสอบยังส่งไม่ถึงครู"}</h2>
+          {!saved && (
+            <div style={{
+              padding: "14px 16px", borderRadius: 12, margin: "12px 0 16px", fontSize: 14, lineHeight: 1.7,
+              background: "var(--danger-soft)", border: "2px solid var(--danger)",
+            }}>
+              <strong style={{ color: "var(--danger)" }}>อย่าปิดหน้านี้ และแจ้งครูผู้คุมสอบ</strong><br />
+              คำตอบเก็บไว้ในเครื่องนี้แล้ว ระบบจะส่งซ้ำให้เองเมื่ออินเทอร์เน็ตกลับมา
+              <button className="btn btn-primary" style={{ width: "100%", marginTop: 10 }} disabled={sending}
+                onClick={() => queue.send(result.id)}>
+                {sending ? "กำลังส่ง..." : "🔄 ส่งอีกครั้งตอนนี้"}
+              </button>
+            </div>
+          )}
           <p style={{ color: "var(--text-dim)", margin: "0 0 4px", fontSize: 13 }}>
             {result.subject_code} - {result.subject_name}
           </p>
@@ -583,7 +708,7 @@ function ScreenExam({ showToast }) {
             {result.auto && <span style={{ color: "var(--warn)" }}> (หมดเวลา)</span>}
           </p>
 
-          {hidden ? (
+          {hidden ? saved && (
             <div style={{
               padding: "12px 16px", borderRadius: 12, marginBottom: 16,
               background: "var(--success-soft)", border: "1px solid rgba(74,222,128,0.3)",
@@ -628,9 +753,9 @@ function ScreenExam({ showToast }) {
           )}
 
           <div style={{ fontSize: 13, color: "var(--text-mute)" }}>
-            ใช้เวลา {fmtTime(result.time_used_seconds)} นาที · {result.savedOk
+            ใช้เวลา {fmtTime(result.time_used_seconds)} นาที · {saved
               ? "ผลถูกบันทึกเรียบร้อย"
-              : "⚠️ บันทึกผลไม่สำเร็จ (แจ้งครูผู้คุมสอบ)"}
+              : "⚠️ ยังไม่ได้บันทึกผล"}
           </div>
         </Card>
       </div>

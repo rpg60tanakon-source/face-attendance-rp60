@@ -1,7 +1,6 @@
 /* ===== Home / Dashboard ===== */
 function ScreenHome({ onNavigate }) {
   const [stats, setStats] = React.useState(null);
-  const [modelsReady, setModelsReady] = React.useState(FaceHelper.modelsLoaded);
   const [loading, setLoading] = React.useState(true);
 
   React.useEffect(() => {
@@ -11,16 +10,12 @@ function ScreenHome({ onNavigate }) {
         setStats(s);
       } catch (e) { console.error(e); }
 
-      try {
-        await FaceHelper.loadModels();
-        setModelsReady(true);
-      } catch (e) { console.error("โหลด Face Models ไม่สำเร็จ:", e); }
-
+      // ไม่โหลดโมเดลใบหน้า (~12 MB) ที่นี่ — หน้าเช็คชื่อ/ลงทะเบียนโหลดเองเมื่อใช้
       setLoading(false);
     })();
   }, []);
 
-  if (loading) return <LoadingSpinner text="กำลังโหลดระบบ & โมเดล AI..." />;
+  if (loading) return <LoadingSpinner text="กำลังโหลดระบบ..." />;
 
   const quickLinks = [
     { key: "register-student", icon: "👤", title: "ลงทะเบียนนักเรียน", desc: "เพิ่มนักเรียนใหม่พร้อมถ่ายรูปใบหน้า", color: "var(--primary)" },
@@ -56,24 +51,6 @@ function ScreenHome({ onNavigate }) {
           </ol>
         </Card>
       )}
-
-      {/* Model status */}
-      <div style={{
-        display: "flex", alignItems: "center", gap: 10,
-        padding: "10px 16px", borderRadius: 12, marginBottom: 24,
-        background: modelsReady ? "var(--success-soft)" : "var(--warn-soft)",
-        border: `1px solid ${modelsReady ? "rgba(74,222,128,0.3)" : "rgba(250,204,21,0.3)"}`,
-        fontSize: 14,
-      }}>
-        <span style={{ color: modelsReady ? "var(--success)" : "var(--warn)" }}>
-          {modelsReady ? "✓" : "⏳"}
-        </span>
-        <span>
-          {modelsReady
-            ? "โมเดล AI พร้อมใช้งาน — ระบบตรวจจับใบหน้าพร้อมแล้ว"
-            : "กำลังโหลดโมเดล AI กรุณารอสักครู่..."}
-        </span>
-      </div>
 
       {/* Stats */}
       {stats && (

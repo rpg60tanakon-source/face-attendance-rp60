@@ -193,6 +193,16 @@ const DB = {
     if (error) throw error;
     return data;
   },
+  // ส่งข้อสอบออนไลน์ (record.id กำหนดมาแล้ว) — ส่งซ้ำได้ ไม่เกิดแถวซ้ำ · เกิน 20 วิ ถือว่าไม่สำเร็จ
+  async submitExamResult(record) {
+    if (!sb) throw new Error("กรุณาตั้งค่า Supabase ก่อน");
+    const ctrl = new AbortController();
+    const t = setTimeout(() => ctrl.abort(), 20000);
+    try {
+      const { error } = await sb.from("exam_results").insert(record).abortSignal(ctrl.signal);
+      if (error && error.code !== "23505") throw error; // 23505 = เคยส่งถึงแล้ว
+    } finally { clearTimeout(t); }
+  },
   // หาผลสอบเดิมของนักเรียนคนนี้ในวิชานี้ (ปีการศึกษาปัจจุบัน) — กันสแกนกระดาษคำตอบซ้ำ
   async findExamResult({ subject_code, room, student_number, student_name }) {
     if (!sb) return null;

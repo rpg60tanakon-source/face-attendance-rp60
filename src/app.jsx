@@ -117,6 +117,7 @@ function App() {
         />
         <main className="main">
           <MobileBar onMenu={() => setSidebarOpen(true)} />
+          <ExamQueueBanner />
           {renderPage()}
         </main>
       </div>
