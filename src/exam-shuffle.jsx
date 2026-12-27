@@ -13,7 +13,9 @@ const EXAM_LINK_RE = /ข้อ\s*(ที่\s*)?\d|ข้อ(ก่อนหน
 function examChoiceOrder(q) {
   const opts = q.options || {};
   const text = l => String(opts[l] || "").trim();
-  if (EXAM_LETTERS.some(l => EXAM_REF_RE.test(text(l)))) return EXAM_LETTERS;
+  // ตัดคำว่า "เกี่ยวข้อง/ขัดข้อง" ออกก่อน ไม่งั้นถูกอ่านเป็น "ข้อ ง"
+  const refs = l => EXAM_REF_RE.test(text(l).replace(/(เกี่ยว|ขัด)ข้อง/g, " "));
+  if (EXAM_LETTERS.some(refs)) return EXAM_LETTERS;
   const free = EXAM_LETTERS.filter(l => text(l) && !EXAM_PIN_RE.test(text(l)));
   const mixed = rpShuffle(free);
   return EXAM_LETTERS.map(l => free.includes(l) ? mixed.shift() : l);
