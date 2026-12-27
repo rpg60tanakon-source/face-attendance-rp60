@@ -46,11 +46,12 @@ function ScreenExam({ showToast }) {
 
   // เลือกวิชา — วิชาจากฐานข้อมูลโหลดตัวข้อสอบตอนนี้ (ไม่โหลดทุกวิชาตั้งแต่แรก)
   const chooseSubject = async (s) => {
-    if (s.questions) { setSubject(s); setStage("room"); return; }
     setOpeningSubject(true);
     try {
-      const full = await DB.getExamSubject(s.id);
-      setSubject({ ...s, questions: full.questions || [] });
+      // อ่านการตั้งค่าสลับข้อล่าสุดเสมอ — โหลดไม่ได้ให้กดใหม่ ไม่ปล่อยให้สอบแบบไม่สลับโดยครูไม่รู้
+      const shuffle = await DB.getExamShuffle(s.id);
+      const qs = s.questions || (await DB.getExamSubject(s.id)).questions || [];
+      setSubject({ ...s, questions: qs, shuffle });
       setStage("room");
     } catch (e) {
       showToast("โหลดข้อสอบไม่สำเร็จ: " + (e.message || ""), "error");
@@ -258,6 +259,7 @@ function ScreenExam({ showToast }) {
     draftRef.current = {
       id: examUuid(), subjectId: subject.id, code: subject.code, subjectName: subject.name,
       room, name: name.trim(), number, startedAt, durationSec,
+      order: makeExamOrder(questions, subject.shuffle), // เก็บไว้ในชุดสำรอง → กลับมาทำต่อได้ลำดับเดิม
     };
     backupDraft();
     enableAntiCheat();
@@ -541,6 +543,7 @@ function ScreenExam({ showToast }) {
   if (stage === "exam") {
     const answeredCount = Object.keys(answers).length;
     const lowTime = timeLeft <= 60;
+    const order = draftRef.current && draftRef.current.order;
     return (
       <div style={{
         position: "fixed", inset: 0, zIndex: 200,
@@ -610,7 +613,8 @@ function ScreenExam({ showToast }) {
 
         {/* Questions */}
         <div style={{ maxWidth: 820, margin: "0 auto", padding: "24px 20px 120px" }}>
-          {questions.map((q, i) => (
+          {/* i = เลขข้อเดิม (ใช้เก็บคำตอบ) · pos = ลำดับที่นักเรียนเห็น */}
+          {examQuestionOrder(order, questions).map((i, pos) => { const q = questions[i]; return (
             <Card key={i} style={{ marginBottom: 16, borderLeft: answers[i] ? "3px solid var(--success)" : "3px solid var(--border)" }}>
               <div style={{ display: "flex", gap: 10, marginBottom: 14 }}>
                 <div style={{
@@ -618,7 +622,7 @@ function ScreenExam({ showToast }) {
                   background: "var(--primary-soft)", color: "var(--primary)",
                   display: "flex", alignItems: "center", justifyContent: "center",
                   fontWeight: 700, fontSize: 14,
-                }}>{i + 1}</div>
+                }}>{pos + 1}</div>
                 <div style={{ fontWeight: 500, fontSize: 15, lineHeight: 1.5, paddingTop: 4 }}>
                   {q.type === "text" && (
                     <span className="chip" style={{ marginRight: 8, color: "var(--accent)", background: "var(--accent-soft)", borderColor: "rgba(245,158,11,0.3)" }}>
@@ -637,7 +641,7 @@ function ScreenExam({ showToast }) {
                 </div>
               ) : (
                 <div style={{ display: "flex", flexDirection: "column", gap: 8, paddingLeft: 40 }}>
-                  {["A", "B", "C", "D"].map(opt => {
+                  {((order && order.c[i]) || EXAM_LETTERS).map((opt, k) => {
                     const selected = answers[i] === opt;
                     return (
                       <button key={opt}
@@ -655,7 +659,7 @@ function ScreenExam({ showToast }) {
                           background: selected ? "var(--primary)" : "transparent",
                           color: "#fff", display: "flex", alignItems: "center", justifyContent: "center",
                           fontSize: 12, fontWeight: 700,
-                        }}>{opt}</span>
+                        }}>{EXAM_LETTERS[k]}</span>
                         <span>{q.options[opt]}</span>
                       </button>
                     );
@@ -663,7 +667,7 @@ function ScreenExam({ showToast }) {
                 </div>
               )}
             </Card>
-          ))}
+          ); })}
 
           <button className="btn btn-primary" style={{ width: "100%", height: 56, fontSize: 17, marginTop: 8 }}
             onClick={() => handleSubmit(false)} disabled={saving}>

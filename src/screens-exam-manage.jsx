@@ -14,6 +14,8 @@ function ScreenExamManage({ showToast }) {
   const [fileName, setFileName] = React.useState("");
   const [previewOpen, setPreviewOpen] = React.useState(false);
 
+  const [shuffles, setShuffles] = React.useState(null); // { id วิชา: {q, c} } · null = ยังโหลดไม่ได้
+
   const fileRef = React.useRef(null);
 
   const loadData = async () => {
@@ -21,6 +23,8 @@ function ScreenExamManage({ showToast }) {
     try { setSubjects(await DB.getExamSubjects()); }
     catch (e) { showToast("โหลดรายการข้อสอบไม่สำเร็จ: " + (e.message || ""), "error"); }
     setLoading(false);
+    try { setShuffles(await DB.getExamShuffles()); }
+    catch (e) { showToast("โหลดการตั้งค่าสลับข้อไม่สำเร็จ: " + (e.message || ""), "error"); }
   };
   React.useEffect(() => { loadData(); }, []);
 
@@ -141,6 +145,12 @@ function ScreenExamManage({ showToast }) {
         </div>
       </Card>
 
+      <Card style={{ marginBottom: 20, fontSize: 13, color: "var(--text-dim)", lineHeight: 1.7 }}>
+        <strong style={{ color: "var(--text)" }}>🔀 สลับข้อ / สลับตัวเลือก</strong> — ติ๊กที่วิชาด้านล่าง<strong>ก่อนนักเรียนเข้าสอบ</strong> นักเรียนแต่ละคนจะได้ลำดับไม่เหมือนกัน
+        · ข้อปรนัยกับอัตนัยไม่ปนกัน · “ถูกทุกข้อ” อยู่ตำแหน่งเดิม · ข้อที่มีตัวเลือกแบบ “ข้อ ก และ ข ถูก” จะไม่สลับตัวเลือก
+        · ผลสอบแสดงเลขข้อและตัวเลือกตามไฟล์ข้อสอบเดิม
+      </Card>
+
       {/* วิชาที่อัปโหลดไว้ */}
       <h3 style={{ fontSize: 16, fontWeight: 600, margin: "0 0 12px" }}>
         ข้อสอบที่อัปโหลด ({subjects.length})
@@ -162,6 +172,8 @@ function ScreenExamManage({ showToast }) {
                 <div style={{ fontSize: 12, color: "var(--accent)", marginTop: 2 }}>
                   🏫 {Object.keys(s.rooms || {}).join(", ")}
                 </div>
+                {shuffles && <ExamShuffleToggles subject={s} value={shuffles[s.id]} showToast={showToast}
+                  onChange={v => setShuffles(m => ({ ...m, [s.id]: v }))} />}
               </div>
               <button className="btn btn-ghost btn-sm" onClick={() => openEdit(s)}>✏️</button>
               <button className="btn btn-ghost btn-sm" style={{ color: "var(--danger)" }} onClick={() => handleDelete(s)}>🗑️</button>
@@ -178,13 +190,15 @@ function ScreenExamManage({ showToast }) {
           </h3>
           <div style={{ display: "grid", gap: 8 }}>
             {builtIn.map(s => (
-              <Card key={s.id} style={{ display: "flex", alignItems: "center", gap: 14, opacity: 0.75 }}>
+              <Card key={s.id} style={{ display: "flex", alignItems: "center", gap: 14 }}>
                 <div style={{ fontSize: 24 }}>🔒</div>
                 <div style={{ flex: 1 }}>
                   <div style={{ fontWeight: 500, fontSize: 14 }}>{s.name}</div>
                   <div style={{ fontSize: 12, color: "var(--text-dim)" }}>
                     <span className="mono">{s.code}</span> · {s.questions.length} ข้อ · 🏫 {Object.keys(s.rooms || {}).join(", ")}
                   </div>
+                  {shuffles && <ExamShuffleToggles subject={s} value={shuffles[s.id]} showToast={showToast}
+                  onChange={v => setShuffles(m => ({ ...m, [s.id]: v }))} />}
                 </div>
                 <span className="chip">แก้ไขในโค้ดเท่านั้น</span>
               </Card>

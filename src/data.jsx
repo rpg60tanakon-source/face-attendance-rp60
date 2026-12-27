@@ -248,6 +248,25 @@ const DB = {
     if (error) throw error;
     return data;
   },
+  // สลับข้อ/สลับตัวเลือก — เก็บใน app_settings คีย์ exam_shuffle:<id วิชา> (ใช้ได้ทั้งวิชาฝังในโค้ดและที่อัปโหลด)
+  async getExamShuffle(id) {
+    if (!sb) return {};
+    const { data, error } = await sb.from("app_settings").select("value").eq("key", "exam_shuffle:" + id);
+    if (error) throw error;
+    return data[0] ? JSON.parse(data[0].value) : {};
+  },
+  async getExamShuffles() {
+    if (!sb) return {};
+    const { data, error } = await sb.from("app_settings").select("key, value").like("key", "exam_shuffle:%");
+    if (error) throw error;
+    return Object.fromEntries(data.map(r => [r.key.slice("exam_shuffle:".length), JSON.parse(r.value)]));
+  },
+  async setExamShuffle(id, { q, c }) {
+    if (!sb) throw new Error("กรุณาตั้งค่า Supabase ก่อน");
+    const { error } = await sb.from("app_settings")
+      .upsert({ key: "exam_shuffle:" + id, value: JSON.stringify({ q: !!q, c: !!c }) }, { onConflict: "key" });
+    if (error) throw error;
+  },
   async getExamSubjects() {
     if (!sb) return [];
     const { data, error } = await sb.from("exam_subjects").select("*").order("code");
