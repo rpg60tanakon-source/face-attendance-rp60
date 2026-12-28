@@ -50,13 +50,22 @@ function ScreenExam({ showToast }) {
     try {
       // อ่านการตั้งค่าสลับข้อล่าสุดเสมอ — โหลดไม่ได้ให้กดใหม่ ไม่ปล่อยให้สอบแบบไม่สลับโดยครูไม่รู้
       const shuffle = await DB.getExamShuffle(s.id);
+      const windows = await loadExamWindow(s.id);
       const qs = s.questions || (await DB.getExamSubject(s.id)).questions || [];
-      setSubject({ ...s, questions: qs, shuffle });
+      setSubject({ ...s, questions: qs, shuffle, windows });
       setStage("room");
     } catch (e) {
       showToast("โหลดข้อสอบไม่สำเร็จ: " + (e.message || ""), "error");
     }
     setOpeningSubject(false);
+  };
+  // เวลาเปิด-ปิดเข้าสอบของแต่ละห้อง (มีผลเฉพาะก่อนกดเริ่มสอบ)
+  const windowOf = useExamWindow(subject && subject.id, subject && subject.windows, stage === "room" || stage === "info");
+  const canEnter = (r) => {
+    const { win, status } = windowOf(r);
+    if (status === "before") showToast(`ห้อง ${r} เปิดสอบ ${examFmtDay(win.open)} ${examFmtTime(win.open)} น.`, "error");
+    if (status === "closed") showToast(`ห้อง ${r} หมดเวลาเข้าสอบแล้ว`, "error");
+    return status === "none" || status === "open";
   };
   // ห้องและรหัสผ่านมาจากวิชาที่เลือก (แต่ละวิชามีห้องของตัวเอง)
   const roomPasswords = subject ? (subject.rooms || {}) : {};
@@ -233,6 +242,7 @@ function ScreenExam({ showToast }) {
 
   // ---------- Flow: เลือกห้อง + รหัสผ่าน ----------
   const verifyPassword = () => {
+    if (!canEnter(pickRoom)) return;
     const correct = roomPasswords[pickRoom];
     if (password === correct) {
       setRoom(pickRoom);
@@ -247,6 +257,7 @@ function ScreenExam({ showToast }) {
   const startExam = () => {
     if (!name.trim()) { showToast("กรุณากรอกชื่อ-นามสกุล", "error"); return; }
     if (!number.trim()) { showToast("กรุณากรอกเลขที่หรือรหัสสอบ", "error"); return; }
+    if (!canEnter(room)) return;
     setStage("exam");
     submittedRef.current = false;
     violationsRef.current = 0;
@@ -463,13 +474,18 @@ function ScreenExam({ showToast }) {
           {!pickRoom ? (
             <>
               <h3 style={{ margin: "0 0 16px", fontSize: 16, fontWeight: 600 }}>เลือกห้องสอบ</h3>
-              <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr 1fr", gap: 12, marginBottom: 16 }}>
-                {rooms.map(r => (
-                  <button key={r} className="btn btn-ghost" style={{ height: 72, fontSize: 18, fontWeight: 600 }}
-                    onClick={() => { setPickRoom(r); setPassword(""); }}>
-                    🏫 {r}
-                  </button>
-                ))}
+              <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(160px, 1fr))", gap: 12, marginBottom: 16 }}>
+                {rooms.map(r => {
+                  const info = windowOf(r);
+                  return (
+                    <button key={r} className="btn btn-ghost"
+                      style={{ minHeight: 72, height: "auto", padding: "12px 10px", fontSize: 18, fontWeight: 600, flexDirection: "column", gap: 4, whiteSpace: "normal" }}
+                      onClick={() => { if (canEnter(r)) { setPickRoom(r); setPassword(""); } }}>
+                      <span>🏫 {r}</span>
+                      <ExamWindowNote info={info} style={{ fontSize: 12 }} />
+                    </button>
+                  );
+                })}
               </div>
               <button className="btn btn-ghost btn-sm" onClick={() => { setSubject(null); setStage("subject"); }}>
                 ← เปลี่ยนวิชา
@@ -530,6 +546,7 @@ function ScreenExam({ showToast }) {
             <input className="input" inputMode="numeric" placeholder="เลขที่ในห้อง หรือรหัสสอบ เช่น 01001" value={number}
               onChange={e => setNumber(e.target.value.replace(/[^\dA-Za-z-]/g, ""))} />
           </div>
+          <ExamWindowNote info={windowOf(room)} style={{ marginBottom: 12, textAlign: "center" }} />
           <button className="btn btn-primary" style={{ width: "100%", height: 52, fontSize: 16 }}
             onClick={startExam}>
             ▶ เริ่มสอบ

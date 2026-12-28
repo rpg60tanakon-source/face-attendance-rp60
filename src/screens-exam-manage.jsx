@@ -14,6 +14,7 @@ function ScreenExamManage({ showToast }) {
   const [fileName, setFileName] = React.useState("");
   const [previewOpen, setPreviewOpen] = React.useState(false);
 
+  const [windows, setWindows] = React.useState(null);   // { id วิชา: { ห้อง: {open, close} } } · null = ยังโหลดไม่ได้
   const [shuffles, setShuffles] = React.useState(null); // { id วิชา: {q, c} } · null = ยังโหลดไม่ได้
 
   const fileRef = React.useRef(null);
@@ -23,6 +24,8 @@ function ScreenExamManage({ showToast }) {
     try { setSubjects(await DB.getExamSubjects()); }
     catch (e) { showToast("โหลดรายการข้อสอบไม่สำเร็จ: " + (e.message || ""), "error"); }
     setLoading(false);
+    try { setWindows(await DB.getExamWindows()); }
+    catch (e) { showToast("โหลดเวลาสอบไม่สำเร็จ: " + (e.message || ""), "error"); }
     try { setShuffles(await DB.getExamShuffles()); }
     catch (e) { showToast("โหลดการตั้งค่าสลับข้อไม่สำเร็จ: " + (e.message || ""), "error"); }
   };
@@ -174,6 +177,8 @@ function ScreenExamManage({ showToast }) {
                 </div>
                 {shuffles && <ExamShuffleToggles subject={s} value={shuffles[s.id]} showToast={showToast}
                   onChange={v => setShuffles(m => ({ ...m, [s.id]: v }))} />}
+                {windows && <ExamWindowEditor subject={s} value={windows[s.id]} showToast={showToast}
+                  onChange={v => setWindows(m => ({ ...m, [s.id]: v }))} />}
               </div>
               <button className="btn btn-ghost btn-sm" onClick={() => openEdit(s)}>✏️</button>
               <button className="btn btn-ghost btn-sm" style={{ color: "var(--danger)" }} onClick={() => handleDelete(s)}>🗑️</button>
@@ -199,6 +204,8 @@ function ScreenExamManage({ showToast }) {
                   </div>
                   {shuffles && <ExamShuffleToggles subject={s} value={shuffles[s.id]} showToast={showToast}
                   onChange={v => setShuffles(m => ({ ...m, [s.id]: v }))} />}
+                {windows && <ExamWindowEditor subject={s} value={windows[s.id]} showToast={showToast}
+                  onChange={v => setWindows(m => ({ ...m, [s.id]: v }))} />}
                 </div>
                 <span className="chip">แก้ไขในโค้ดเท่านั้น</span>
               </Card>

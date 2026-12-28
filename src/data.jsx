@@ -267,6 +267,25 @@ const DB = {
       .upsert({ key: "exam_shuffle:" + id, value: JSON.stringify({ q: !!q, c: !!c }) }, { onConflict: "key" });
     if (error) throw error;
   },
+  // เวลาเปิด-ปิดเข้าสอบ — คีย์ exam_window:<id วิชา> = { ห้อง: {open, close} }
+  async getExamWindow(id) {
+    if (!sb) return {};
+    const { data, error } = await sb.from("app_settings").select("value").eq("key", "exam_window:" + id);
+    if (error) throw error;
+    return data[0] ? JSON.parse(data[0].value) : {};
+  },
+  async getExamWindows() {
+    if (!sb) return {};
+    const { data, error } = await sb.from("app_settings").select("key, value").like("key", "exam_window:%");
+    if (error) throw error;
+    return Object.fromEntries(data.map(r => [r.key.slice("exam_window:".length), JSON.parse(r.value)]));
+  },
+  async setExamWindow(id, windows) {
+    if (!sb) throw new Error("กรุณาตั้งค่า Supabase ก่อน");
+    const { error } = await sb.from("app_settings")
+      .upsert({ key: "exam_window:" + id, value: JSON.stringify(windows) }, { onConflict: "key" });
+    if (error) throw error;
+  },
   async getExamSubjects() {
     if (!sb) return [];
     const { data, error } = await sb.from("exam_subjects").select("*").order("code");
