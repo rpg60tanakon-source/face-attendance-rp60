@@ -76,7 +76,7 @@ function App() {
   };
   // key = เปลี่ยนคนล็อกอินแล้วโหลดหน้าใหม่ ไม่ค้างข้อมูลของคนก่อน (ยกเว้นหน้าที่เปิดได้ทุกคน เช่น กำลังสอบ)
   const renderPage = () => PAGE_PERMS[page] ? (
-    <PageGate key={staff ? staff.user_id || "legacy" : "guest"} perm={PAGE_PERMS[page]} staff={staff} loading={auth.loading}
+    <PageGate key={staff ? staff.user_id : "guest"} perm={PAGE_PERMS[page]} staff={staff} loading={auth.loading}
       onLoginClick={() => setLoginOpen(true)}>
       {staffCan(staff, PAGE_PERMS[page]) && pageContent()}
     </PageGate>

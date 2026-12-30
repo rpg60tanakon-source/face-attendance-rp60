@@ -11,7 +11,7 @@
 ## Stack / โครงสร้าง
 - Static site ไม่มี build: React 18 UMD + Babel standalone (`<script type="text/babel">`) + supabase-js + face-api.js + JSZip + Font Awesome 6 (CDN) — ดู `index.html`
 - ทุกไฟล์ `.jsx` แชร์ global scope (ฟังก์ชัน/const ระดับบนใช้ข้ามไฟล์ได้) ลำดับโหลดอยู่ท้าย `index.html` — ไฟล์ใหม่ต้องเพิ่ม `<script>` ที่นั่น
-- `src/config.js` Supabase, threshold ใบหน้า, รหัส admin (ADMIN_USERNAME/PASSWORD)
+- `src/config.js` Supabase, threshold ใบหน้า
 - `src/data.jsx` `DB` object (ทุก query Supabase) + `FaceHelper` + ปีการศึกษา (`DB.currentYear()`, `loadCurrentYear`, `setCurrentYear`)
 - `src/ui.jsx` Sidebar (`NAV_GROUPS`), MobileBar, PageHeader (ไอคอนจาก `PAGE_ICONS` ตามชื่อหัวเพจ), Card, StatCard, Modal, `useCamera`
 - `src/auth.jsx` บัญชี+สิทธิ์ (ดูหัวข้อ "บัญชีผู้ใช้") · `src/app.jsx` router (state `page`), `useStaff`, `PageGate`, `requireAdmin(action)`, `showToast`
@@ -41,13 +41,13 @@
 - `migration-phase-f.sql`: `exam_results.student_number` INTEGER → TEXT (รหัสสอบพนักงานราชการ เช่น 01001) · **รันแล้ว + deploy แล้ว (16 ธ.ค. 2569)**
 - `migration-phase-c.sql`: `attendance.location` (สถานที่เรียน) — รายการห้องอยู่ที่ `LEARNING_LOCATIONS` ใน data.jsx · เลือกตอนเช็คชื่อ (บังคับ, จำใน localStorage `attendanceLocation`) · รายงานมีคอลัมน์ + ตัวกรอง + CSV · `getAttendance`/`markAttendance` join students แบบเบา (ไม่ดึง face_descriptors)
 
-## บัญชีผู้ใช้ + สิทธิ์ (ก้อนที่ 1 เขียนเสร็จ 30 ธ.ค. 2569 — รอผู้ใช้ตั้งค่า Supabase + ทดสอบจริง + สั่งอัป)
+## บัญชีผู้ใช้ + สิทธิ์ (ก้อนที่ 1 — ตั้งค่า Supabase ครบแล้ว 30 ธ.ค. 2569, ผู้ใช้ทดสอบสร้างหัวหน้าห้องและล็อกอินจริงผ่าน)
 - ผู้ใช้เลือก: ผู้ดูแลสูงสุดเพิ่มผู้ใช้เอง (มีได้หลายคน) · ครูเห็นเฉพาะข้อสอบ/ผลสอบวิชาตัวเอง · หน้าเช็คชื่อต้องล็อกอิน · หัวหน้าห้องมีบัญชีเช็คชื่อได้ · ครูไม่เกิน ~10 คน (อาจเพิ่ม)
 - `staff` (migration-phase-g): role `super`/`teacher`(perms: attendance, students, exams, results, gov)/`monitor`(ผูก `room`, เช็คชื่อห้องตัวเองเท่านั้น) · trigger กันผู้ดูแลสูงสุดคนสุดท้าย · ปิดบัญชีแทนการลบ
 - ล็อกอินด้วย Supabase Auth: อีเมล = `<ชื่อผู้ใช้>@rp60.invalid` (ไม่ส่งเมล) · เพิ่ม/แก้/ตั้งรหัส ผ่าน Edge Function `staff-admin` (`supabase/functions/staff-admin/index.ts`, วางผ่าน Dashboard, ปิด Verify JWT เพราะโปรเจกต์ใช้ ES256 — ฟังก์ชันตรวจสิทธิ์เอง) · ต้องปิด "Allow new users to sign up"
 - เจ้าของวิชา: `exam_subjects.owner_id` (default คนสร้าง, ผู้ดูแลสูงสุดเปลี่ยนได้ในหน้าจัดการข้อสอบ) → `exam_results.owner_id` ตั้งโดย trigger ตามรหัสวิชา · ว่าง = เห็นเฉพาะผู้ดูแลสูงสุด · วิชาฝังในโค้ดเห็นเฉพาะผู้ดูแลสูงสุด
-- รหัส admin เดิมใน config.js ยังใช้ได้ (`LEGACY_ADMIN`, ทำได้ทุกอย่างยกเว้นจัดการผู้ใช้) — **เอาออกในก้อนที่ 2**
-- **ก้อนที่ 2 (ยังไม่ทำ)**: RLS จริงทุกตาราง (ตอนนี้ฐานข้อมูลยังเปิด public สิทธิ์กันแค่หน้าเว็บ), bucket face-photos เป็น private, backup.js ต้องล็อกอิน, เอารหัส admin เดิมออก · เฉลยข้อสอบรั่วเป็นงานแยก
+- รหัส admin เดิม (config.js) **เอาออกแล้ว** 30 ธ.ค. 2569 · ลืมรหัสผู้ดูแลสูงสุด → ตั้งใหม่ที่ Supabase → Authentication → Users · รหัสเดิมยังอยู่ในประวัติ git (repo เปิดสาธารณะ) ห้ามนำกลับมาใช้
+- **ก้อนที่ 2 (ยังไม่ทำ)**: RLS จริงทุกตาราง (ตอนนี้ฐานข้อมูลยังเปิด public สิทธิ์กันแค่หน้าเว็บ), bucket face-photos เป็น private, backup.js ต้องล็อกอิน · เฉลยข้อสอบรั่วเป็นงานแยก
 
 ## เครื่องอ่านบัตรประชาชน (`idcard-bridge/` + `src/idcard.jsx`)
 - ผู้ใช้มีเครื่องอ่าน "Generic EMV Smartcard Reader" (USB VID_2CE3 PID_9563, CCID ใช้ไดรเวอร์ Windows) 2 ตัว: บ้าน + ที่ทำงาน
@@ -89,7 +89,7 @@
 5. ทดสอบกับ DB จริงได้ผ่าน `javascript_tool` (เรียก `DB.*`) — ใช้ข้อมูลทดสอบชื่อขึ้นต้น `__` แล้วลบทิ้งเสมอ ห้ามแตะข้อมูลนักเรียนจริง
 
 ## เทคนิคทดสอบใน Browser pane
-- หน้า admin: `sessionStorage.setItem('isAdmin','1'); location.reload()` (= รหัสเดิม ใช้ได้จนกว่าจะทำก้อนที่ 2)
+- หน้าที่ต้องล็อกอิน: จำลอง `Staff.signIn = async () => ({user_id, username, full_name, role:'super', perms:[], active:true})` แล้วกดล็อกอินในหน้าเว็บ (รหัสจริงให้ผู้ใช้กรอกเอง)
 - ตั้งค่า input/select ด้วย native value setter + dispatch `input`/`change` (date input ต้อง `change`)
 - `window.confirm = () => true` ก่อนกดส่งข้อสอบ
 - Browser pane บล็อกกล้องและ fullscreen — ทดสอบกล้องจริงไม่ได้ (ได้แค่ path ของ error)
@@ -140,7 +140,7 @@
 - เครื่องใหม่: `git fetch` แล้ว `git checkout pending` ทำงานต่อบน pending แล้ว push เข้า pending ได้ (commit ใส่ `[skip netlify]` กันพลาด)
 - ตอนผู้ใช้สั่งอัป: รัน SQL ที่ค้าง → `git checkout main && git pull && git merge --ff-only pending && git push` → ลบ branch: `git push origin --delete pending` และ `git branch -d pending`
 - **ตั้งเวลาเปิด-ปิดเข้าสอบแยกแต่ละห้อง** (28 ธ.ค. 2569, ไม่ต้องใช้ SQL)
-- **บัญชีผู้ใช้ก้อนที่ 1** (30 ธ.ค. 2569) — **ต้องตั้งค่า Supabase ก่อน**: สร้างบัญชีแรก → รัน `migration-phase-g.sql` → สร้าง Edge Function `staff-admin` → ปิด sign up → ทดสอบบน localhost
+- **บัญชีผู้ใช้ก้อนที่ 1 + เอารหัส admin เดิมออก** (30 ธ.ค. 2569) — SQL phase G รันแล้ว, Edge Function + ปิด sign up ทำแล้ว → พร้อมอัป
 - อัปครั้งล่าสุด 27 ธ.ค. 2569: สลับข้อ/สลับตัวเลือกในระบบสอบออนไลน์ (branch `pending` ลบแล้ว)
 - อัปก่อนหน้า 20 ธ.ค. 2569 รอบที่ 2: กันคำตอบข้อสอบหาย (สำรอง/ทำต่อ/ส่งซ้ำอัตโนมัติ เก็บ 24 ชม.), หน้าหลักไม่โหลดโมเดลใบหน้า
 - อัปก่อนหน้า 20 ธ.ค. 2569 รอบที่ 1: สุ่มนักเรียน (เมนู + ปุ่มในรายงาน), หน้ารายงานการเข้าเรียน + เมนูสุ่มนักเรียนต้องล็อกอินผู้ดูแล
@@ -157,4 +157,4 @@
 - (แก้แล้ว) หน้าเช็คชื่อโหลดรายชื่อแบบเบา `DB.getStudentsLight` + ข้อมูลใบหน้าเฉพาะห้องที่เลือก, จำห้องล่าสุดใน localStorage `attendanceRoom` — เลือก "ทุกห้อง" ยังโหลดทุกคน
 - ไอเดีย: ผู้ใช้อยากฝึกรันเว็บนี้เองบน mini PC (Windows, เน็ตโรงเรียน, เปิดด้วย IP) แล้วอาจย้ายไป NAS DS920+ · ฐานข้อมูลยังอยู่ Supabase · http://IP ใช้กล้องไม่ได้ (ต้อง HTTPS หรือ localhost) · ยังไม่ได้เริ่มทำ `server.js`
 - เฉลยข้อสอบอยู่ฝั่ง client (เปิด source เห็นได้) — ถ้าต้องการความปลอดภัยจริงต้องตรวจฝั่ง server (Edge Function)
-- รหัส admin อยู่ฝั่ง client — ถ้าต้องการจริงจังใช้ Supabase Auth
+- หน้าต่าง `Modal` ที่มีช่องกรอก ปิดได้เฉพาะปุ่ม ✕/ยกเลิก (คลิกพื้นหลังไม่ปิด) · `sticky` = บังคับแบบเดียวกันกับหน้าต่างที่ไม่มีช่องกรอก

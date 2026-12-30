@@ -1,6 +1,6 @@
 /* ===== บัญชีผู้ใช้ + สิทธิ์ (Supabase Auth + ตาราง staff — migration-phase-g) =====
    super = ผู้ดูแลสูงสุด · teacher = ครู (ตาม perms) · monitor = หัวหน้าห้อง (เช็คชื่อห้องตัวเองเท่านั้น)
-   รหัส admin เดิมใน config.js ยังใช้ได้ชั่วคราว (legacy) จนกว่าจะล็อกฐานข้อมูลในก้อนที่ 2 */
+   (รหัส admin เดิมใน config.js เอาออกแล้ว — ลืมรหัสผู้ดูแลสูงสุด ตั้งใหม่ได้ที่ Supabase → Authentication → Users) */
 
 const STAFF_DOMAIN = "rp60.invalid"; // Supabase Auth ต้องใช้อีเมล → เติมต่อท้ายชื่อผู้ใช้ให้เอง (ไม่ส่งเมลจริง)
 const STAFF_ROLES = { super: "ผู้ดูแลสูงสุด", teacher: "ครู", monitor: "หัวหน้าห้อง" };
@@ -27,8 +27,6 @@ function staffCan(staff, perm) {
   if (staff.role === "monitor") return perm === "scan";
   return (staff.perms || []).includes(perm === "scan" ? "attendance" : perm);
 }
-
-const LEGACY_ADMIN = { legacy: true, role: "super", username: "admin", full_name: "ผู้ดูแลระบบ (รหัสเดิม)", perms: [], active: true };
 
 const Staff = {
   current: null, // ผู้ใช้ที่ล็อกอินอยู่ (App เป็นคนตั้งค่า)
@@ -81,26 +79,24 @@ const Staff = {
 
 // ผู้ใช้ปัจจุบัน + เข้า/ออกระบบ
 function useStaff(showToast) {
-  const [staff, setState] = React.useState(() => sessionStorage.getItem("isAdmin") === "1" ? LEGACY_ADMIN : null);
-  const [loading, setLoading] = React.useState(!staff);
+  const [staff, setState] = React.useState(null);
+  const [loading, setLoading] = React.useState(true);
   Staff.current = staff;
   const setStaff = (s) => { Staff.current = s; setState(s); };
   const lastCheck = React.useRef(Date.now());
 
   React.useEffect(() => {
-    if (!staff) {
-      Staff.load().then(s => { if (s) setStaff(s); })
-        .catch(e => showToast("ตรวจสอบบัญชีไม่สำเร็จ ลองรีเฟรชหน้า: " + (e.message || ""), "error"))
-        .finally(() => setLoading(false));
-    }
+    Staff.load().then(s => { if (s) setStaff(s); })
+      .catch(e => showToast("ตรวจสอบบัญชีไม่สำเร็จ ลองรีเฟรชหน้า: " + (e.message || ""), "error"))
+      .finally(() => setLoading(false));
     if (!sb) return;
     // ออกจากระบบในแท็บอื่น / session หมดอายุ
     const { data } = sb.auth.onAuthStateChange((ev, session) => {
       const cur = Staff.current;
-      if (ev === "SIGNED_OUT" && cur && !cur.legacy) setStaff(null);
+      if (ev === "SIGNED_OUT" && cur) setStaff(null);
       // ล็อกอินเป็นคนอื่นในอีกแท็บ (ทุกแท็บใช้บัญชีเดียวกัน) → เปลี่ยนตาม ไม่ให้หน้าจอค้างเป็นคนเก่า
       // setTimeout: ห้ามเรียก supabase ใน callback นี้โดยตรง (ล็อกค้าง)
-      else if (session && cur && !cur.legacy && session.user.id !== cur.user_id)
+      else if (session && cur && session.user.id !== cur.user_id)
         setTimeout(() => Staff.load().then(setStaff).catch(() => {}), 0);
     });
     return () => data.subscription.unsubscribe();
@@ -108,7 +104,7 @@ function useStaff(showToast) {
 
   // สิทธิ์ถูกแก้/บัญชีถูกปิด → มีผลเมื่อเปลี่ยนหน้า (ตรวจไม่ถี่กว่า 1 นาที)
   const recheck = () => {
-    if (!Staff.current || Staff.current.legacy || Date.now() - lastCheck.current < 60000) return;
+    if (!Staff.current || Date.now() - lastCheck.current < 60000) return;
     lastCheck.current = Date.now();
     Staff.load().then(s => {
       if (!s && Staff.current) showToast("บัญชีถูกปิดการใช้งาน หรือต้องล็อกอินใหม่", "error");
@@ -116,15 +112,12 @@ function useStaff(showToast) {
     }).catch(() => {}); // เน็ตสะดุด = ใช้สิทธิ์เดิม
   };
   const signedIn = (s) => {
-    if (s.legacy) sessionStorage.setItem("isAdmin", "1"); else sessionStorage.removeItem("isAdmin");
     lastCheck.current = Date.now();
     setStaff(s);
   };
   const signOut = async () => {
-    const legacy = Staff.current && Staff.current.legacy;
-    sessionStorage.removeItem("isAdmin");
     setStaff(null);
-    if (sb && !legacy) await sb.auth.signOut({ scope: "local" });
+    if (sb) await sb.auth.signOut({ scope: "local" });
   };
   return { staff, loading, signedIn, signOut, recheck };
 }
@@ -138,7 +131,6 @@ function LoginModal({ open, onClose, onSuccess, showToast }) {
   const submit = async () => {
     if (busy) return;
     if (!username.trim() || !password) { showToast("กรุณากรอกชื่อผู้ใช้และรหัสผ่าน", "error"); return; }
-    if (username === window.ADMIN_USERNAME && password === window.ADMIN_PASSWORD) { onSuccess(LEGACY_ADMIN); return; }
     setBusy(true);
     try { onSuccess(await Staff.signIn(username, password)); }
     catch (e) { showToast(e.message, "error"); }

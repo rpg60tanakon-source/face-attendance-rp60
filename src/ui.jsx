@@ -89,11 +89,9 @@ function Sidebar({ currentPage, onNavigate, staff, onLoginClick, onChangePasswor
           </div>
           {staff ? (
             <>
-              {!staff.legacy && (
-                <button className="sidebar-btn" style={{ marginBottom: 6 }} onClick={() => { onChangePassword(); if (onClose) onClose(); }}>
-                  <i className="fa-solid fa-key" /> เปลี่ยนรหัสผ่าน
-                </button>
-              )}
+              <button className="sidebar-btn" style={{ marginBottom: 6 }} onClick={() => { onChangePassword(); if (onClose) onClose(); }}>
+                <i className="fa-solid fa-key" /> เปลี่ยนรหัสผ่าน
+              </button>
               <button className="sidebar-btn red" onClick={onLogout}>
                 <i className="fa-solid fa-right-from-bracket" /> ออกจากระบบ
               </button>

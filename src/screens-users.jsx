@@ -26,19 +26,11 @@ function ScreenUsers({ staff: me, showToast }) {
     catch (e) { setUsers([]); showToast("โหลดรายชื่อผู้ใช้ไม่สำเร็จ: " + (e.message || ""), "error"); }
   };
   React.useEffect(() => {
-    if (me.legacy) return;
     load();
     DB.getStudentsLight().then(s => setRooms([...new Set(s.map(x => x.room).filter(Boolean))]
       .sort((a, b) => a.localeCompare(b, "th", { numeric: true })))).catch(() => {});
   }, []);
 
-  if (me.legacy) return (
-    <div className="page-enter" style={{ maxWidth: 700, margin: "0 auto", padding: "32px 20px" }}>
-      <PageHeader title="จัดการผู้ใช้" />
-      <EmptyState icon="👤" title="ต้องล็อกอินด้วยบัญชีผู้ดูแลสูงสุดของตัวเอง"
-        description="ตอนนี้ใช้รหัสผู้ดูแลเดิมอยู่ ให้ออกจากระบบ แล้วเข้าสู่ระบบด้วยชื่อผู้ใช้ส่วนตัว" />
-    </div>
-  );
   if (!users) return <LoadingSpinner text="กำลังโหลดผู้ใช้..." />;
 
   const run = async (fn) => {

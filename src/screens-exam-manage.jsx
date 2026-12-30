@@ -25,7 +25,7 @@ function ScreenExamManage({ showToast }) {
     try { setSubjects(await DB.getExamSubjects()); }
     catch (e) { showToast("โหลดรายการข้อสอบไม่สำเร็จ: " + (e.message || ""), "error"); }
     setLoading(false);
-    if (Staff.isSuper() && !Staff.current.legacy) Staff.list().then(setStaffList).catch(() => {});
+    if (Staff.isSuper()) Staff.list().then(setStaffList).catch(() => {});
     try { setWindows(await DB.getExamWindows()); }
     catch (e) { showToast("โหลดเวลาสอบไม่สำเร็จ: " + (e.message || ""), "error"); }
     try { setShuffles(await DB.getExamShuffles()); }
