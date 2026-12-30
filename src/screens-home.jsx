@@ -45,7 +45,7 @@ function ScreenHome({ onNavigate, staff }) {
           <ol style={{ margin: 0, paddingLeft: 20, fontSize: 13, color: "var(--text-dim)", lineHeight: 1.8 }}>
             <li>ไปที่ <strong>supabase.com</strong> → สร้างโปรเจกต์ใหม่</li>
             <li>ไปที่ <strong>SQL Editor</strong> → รันไฟล์ <code>supabase-setup.sql</code></li>
-            <li>ไปที่ <strong>Storage</strong> → สร้าง bucket ชื่อ <code>face-photos</code> แบบ Public</li>
+            <li>ไปที่ <strong>Storage</strong> → สร้าง bucket ชื่อ <code>face-photos</code> (ไม่ต้องเปิด Public)</li>
             <li>ไปที่ <strong>Project Settings → API</strong> → คัดลอก URL และ Key</li>
             <li>แก้ไขไฟล์ <code>src/config.js</code> ใส่ URL และ Key</li>
           </ol>

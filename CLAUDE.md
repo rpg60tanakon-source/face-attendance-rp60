@@ -47,7 +47,10 @@
 - ล็อกอินด้วย Supabase Auth: อีเมล = `<ชื่อผู้ใช้>@rp60.invalid` (ไม่ส่งเมล) · เพิ่ม/แก้/ตั้งรหัส ผ่าน Edge Function `staff-admin` (`supabase/functions/staff-admin/index.ts`, วางผ่าน Dashboard, ปิด Verify JWT เพราะโปรเจกต์ใช้ ES256 — ฟังก์ชันตรวจสิทธิ์เอง) · ต้องปิด "Allow new users to sign up"
 - เจ้าของวิชา: `exam_subjects.owner_id` (default คนสร้าง, ผู้ดูแลสูงสุดเปลี่ยนได้ในหน้าจัดการข้อสอบ) → `exam_results.owner_id` ตั้งโดย trigger ตามรหัสวิชา · ว่าง = เห็นเฉพาะผู้ดูแลสูงสุด · วิชาฝังในโค้ดเห็นเฉพาะผู้ดูแลสูงสุด
 - รหัส admin เดิม (config.js) **เอาออกแล้ว** 30 ธ.ค. 2569 · ลืมรหัสผู้ดูแลสูงสุด → ตั้งใหม่ที่ Supabase → Authentication → Users · รหัสเดิมยังอยู่ในประวัติ git (repo เปิดสาธารณะ) ห้ามนำกลับมาใช้
-- **ก้อนที่ 2 (ยังไม่ทำ)**: RLS จริงทุกตาราง (ตอนนี้ฐานข้อมูลยังเปิด public สิทธิ์กันแค่หน้าเว็บ), bucket face-photos เป็น private, backup.js ต้องล็อกอิน · เฉลยข้อสอบรั่วเป็นงานแยก
+- **ก้อนที่ 2 (เขียนเสร็จ 30 ธ.ค. 2569 รออัป + รัน SQL)** `migration-phase-h.sql`: RLS ตามสิทธิ์ทุกตาราง (`staff_can(perm)`, `my_room()`, `can_set(key)`), anon ทำได้แค่อ่าน `exam_subjects`/`app_settings` + insert `exam_results`, bucket face-photos เป็น private · **ลำดับ: push โค้ดก่อน แล้วค่อยรัน SQL** (โค้ดใช้ได้ทั้งก่อน/หลัง — fallback เมื่อ error `PGRST202`)
+- รูปใบหน้า: `photo_url` ใน DB ยังเป็นรูปแบบ public URL เดิม แต่เปิดไม่ได้ → `signPhotos()` ใน data.jsx แปลงเป็นลิงก์ชั่วคราว 8 ชม. ทุกจุดที่โหลดนักเรียน/การเช็คชื่อ · query ใหม่ที่แสดงรูปต้องผ่าน signPhotos
+- RPC: `home_stats(date)` ตัวเลขหน้าหลัก (ทุกคน) · `find_student(code)` ค้นชื่อสำหรับ OMR (ครูที่มีแค่สิทธิ์ exams อ่านตาราง students ไม่ได้)
+- เฉลยข้อสอบ + รหัสห้องใน `exam_subjects` ยังอ่านได้โดยไม่ล็อกอิน = งานแยก
 
 ## เครื่องอ่านบัตรประชาชน (`idcard-bridge/` + `src/idcard.jsx`)
 - ผู้ใช้มีเครื่องอ่าน "Generic EMV Smartcard Reader" (USB VID_2CE3 PID_9563, CCID ใช้ไดรเวอร์ Windows) 2 ตัว: บ้าน + ที่ทำงาน
@@ -118,7 +121,8 @@
 - SQL ที่ให้ผู้ใช้รัน ควรบันทึกเป็นไฟล์ `migration-*.sql` ใน repo เสมอ เพื่อให้ hook ตรวจเจอ
 
 ## สำรองข้อมูล (`scripts/backup.js`)
-- ดึงทุกตาราง (แบ่งหน้า 1000 แถว) + รูปใน bucket `face-photos` ด้วย anon key จาก `src/config.js` → `~/Documents/face-attendance-backups/YYYY-MM-DD/{json,csv,photos}` + `สรุป.txt` · เก็บ 12 ชุดล่าสุด · json ครบ (มี face_descriptors ใช้กู้คืน), csv ไม่มีข้อมูลใบหน้า
+- **ต้องล็อกอินผู้ดูแลสูงสุด**: ดับเบิลคลิก `scripts/ตั้งค่าสำรองข้อมูล.cmd` ครั้งเดียวต่อเครื่อง (เก็บ DPAPI ที่ `~/.face-attendance/backup-login.xml`) · เปลี่ยนรหัสบัญชีนั้นแล้วต้องตั้งใหม่ · ล้มเหลว = มีไฟล์ `สำรองไม่สำเร็จ.txt` ในโฟลเดอร์สำรอง · เครื่องโรงเรียนก็ต้องทำ
+- ดึงทุกตาราง (แบ่งหน้า 1000 แถว) + รูปใน bucket `face-photos` (Supabase URL/key จาก `src/config.js`) → `~/Documents/face-attendance-backups/YYYY-MM-DD/{json,csv,photos}` + `สรุป.txt` · เก็บ 12 ชุดล่าสุด · json ครบ (มี face_descriptors ใช้กู้คืน), csv ไม่มีข้อมูลใบหน้า
 - ถ้ามี Google Drive for desktop (`G:\My Drive` / `G:\ไดรฟ์ของฉัน`) เขียนซ้ำที่ `<Drive>/face-attendance-backups` ด้วย
 - Windows Task Scheduler `FaceAttendance-Backup` ศุกร์ 16:30 (StartWhenAvailable) → log `~/Documents/face-attendance-backups/backup-log.txt` — ตั้งไว้เฉพาะเครื่องที่บ้าน (เครื่องโรงเรียนยังไม่ได้ตั้ง)
 - Supabase ฟรี: DB 500MB, storage 1GB, egress 5GB/เดือน, 2 โปรเจกต์, **พักเมื่อไม่ใช้ 1 สัปดาห์, ไม่มี backup** — การสำรองรายสัปดาห์ช่วยกันพักด้วย
@@ -139,7 +143,7 @@
 - งานที่รออัปอยู่ใน **branch `pending`** บน GitHub (ไม่ใช่ main → Netlify ไม่ deploy) ดูด้วย `git log origin/main..origin/pending`
 - เครื่องใหม่: `git fetch` แล้ว `git checkout pending` ทำงานต่อบน pending แล้ว push เข้า pending ได้ (commit ใส่ `[skip netlify]` กันพลาด)
 - ตอนผู้ใช้สั่งอัป: รัน SQL ที่ค้าง → `git checkout main && git pull && git merge --ff-only pending && git push` → ลบ branch: `git push origin --delete pending` และ `git branch -d pending`
-- (ตอนนี้ไม่มีงานรออัป — งานใหม่ให้สร้าง branch `pending` จาก main)
+- **ก้อนที่ 2: ล็อกฐานข้อมูล + รูปเป็น private + backup ต้องล็อกอิน** (30 ธ.ค. 2569) — อัปโค้ดก่อน → ผู้ใช้รัน `migration-phase-h.sql` → ตรวจด้วย anon key ว่าอ่าน students ไม่ได้
 - อัปครั้งล่าสุด 30 ธ.ค. 2569: บัญชีผู้ใช้ก้อนที่ 1, เอารหัส admin เดิมออก, ตั้งเวลาเข้าสอบแยกห้อง, หน้าต่างกรอกข้อมูลไม่ปิดเอง (branch `pending` ลบแล้ว)
 - อัปก่อนหน้า 27 ธ.ค. 2569: สลับข้อ/สลับตัวเลือกในระบบสอบออนไลน์ (branch `pending` ลบแล้ว)
 - อัปก่อนหน้า 20 ธ.ค. 2569 รอบที่ 2: กันคำตอบข้อสอบหาย (สำรอง/ทำต่อ/ส่งซ้ำอัตโนมัติ เก็บ 24 ชม.), หน้าหลักไม่โหลดโมเดลใบหน้า

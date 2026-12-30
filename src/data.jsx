@@ -24,6 +24,30 @@ function normExamNo(v) {
   return /^\d{1,3}$/.test(s) ? String(parseInt(s, 10)) : s;
 }
 
+// รูปใบหน้าอยู่ใน bucket แบบปิด (migration-phase-h) → แปลง photo_url ที่เก็บไว้เป็นลิงก์ชั่วคราวตอนโหลด
+// ใช้ได้เฉพาะคนที่ล็อกอินและมีสิทธิ์เห็นนักเรียนคนนั้น · จำลิงก์ไว้ในหน้า ไม่ขอซ้ำ
+const PHOTO_BUCKET = "face-photos", PHOTO_HOURS = 8;
+const _photoCache = new Map(); // path -> { url, exp }
+const _photoPath = (url) => {
+  const tail = String(url || "").split(`/${PHOTO_BUCKET}/`)[1];
+  return tail ? decodeURIComponent(tail.split("?")[0]) : null;
+};
+// rows: แถวที่มี photo_url โดยตรง · แก้ค่าในแถวเดิมแล้วคืนกลับ · ขอลิงก์ไม่ได้ = ไม่มีรูป (ข้อมูลอื่นยังแสดง)
+async function signPhotos(rows) {
+  const list = rows.filter(r => r && r.photo_url);
+  const now = Date.now();
+  const need = [...new Set(list.map(r => _photoPath(r.photo_url)))].filter(p => p && !((_photoCache.get(p) || {}).exp > now));
+  try {
+    for (let i = 0; i < need.length; i += 500) {
+      const { data, error } = await sb.storage.from(PHOTO_BUCKET).createSignedUrls(need.slice(i, i + 500), PHOTO_HOURS * 3600);
+      if (error) throw error;
+      data.forEach(d => { if (d.signedUrl) _photoCache.set(d.path, { url: d.signedUrl, exp: now + (PHOTO_HOURS - 1) * 3600000 }); });
+    }
+  } catch (e) { console.error("โหลดลิงก์รูปไม่สำเร็จ:", e); }
+  list.forEach(r => { r.photo_url = (_photoCache.get(_photoPath(r.photo_url)) || {}).url || null; });
+  return rows;
+}
+
 const DB = {
   // ดึงทุกแถว — Supabase คืนได้ครั้งละไม่เกิน 1000 แถว จึงแบ่งหน้า (query ต้องเรียงลำดับคงที่)
   async _all(makeQuery) {
@@ -61,15 +85,15 @@ const DB = {
     if (!sb) return [];
     const { data, error } = await sb.from("students").select("*").order("room").order("number");
     if (error) throw error;
-    return data;
+    return signPhotos(data);
   },
   // รายชื่อแบบเบา (ไม่มีข้อมูลใบหน้า ~13KB/คน) — ใช้แสดงชื่อ/รูป/รายการห้อง
   // หน้ารายชื่อนักเรียน: ไม่มีข้อมูลใบหน้า มีแค่จำนวนรูป (face_count คอลัมน์คำนวณ — migration-phase-d)
   async getStudentsForList() {
     if (!sb) return [];
-    return this._all(() => sb.from("students")
+    return signPhotos(await this._all(() => sb.from("students")
       .select("id, student_code, prefix, first_name, last_name, room, number, photo_url, face_count, leaving")
-      .order("room").order("number").order("id"));
+      .order("room").order("number").order("id")));
   },
   async getStudentsLight() {
     if (!sb) return [];
@@ -77,22 +101,24 @@ const DB = {
       .select("id, student_code, prefix, first_name, last_name, room, number, photo_url, leaving")
       .order("room").order("number");
     if (error) throw error;
-    return data;
+    return signPhotos(data);
   },
   async getStudentsByRoom(room) {
     if (!sb) return [];
     const { data, error } = await sb.from("students").select("*").eq("room", room).order("number");
     if (error) throw error;
-    return data;
+    return signPhotos(data);
   },
   // ค้นนักเรียนจากเลขประจำตัว (ไม่ดึงข้อมูลใบหน้า — เบา)
   async getStudentByCode(code) {
     if (!sb) return null;
-    const { data, error } = await sb.from("students")
-      .select("id, student_code, prefix, first_name, last_name, room, number")
+    const { data, error } = await sb.rpc("find_student", { p_code: code });
+    if (!error) return data[0] || null;
+    if (error.code !== "PGRST202") throw error; // PGRST202 = ยังไม่ได้รัน migration-phase-h
+    const old = await sb.from("students").select("id, student_code, prefix, first_name, last_name, room, number")
       .eq("student_code", code).maybeSingle();
-    if (error) throw error;
-    return data;
+    if (old.error) throw old.error;
+    return old.data;
   },
   async getStudent(id) {
     if (!sb) return null;
@@ -165,7 +191,7 @@ const DB = {
   // ---------- Attendance ----------
   async getAttendance(filters = {}) {
     if (!sb) return [];
-    return this._all(() => {
+    const rows = await this._all(() => {
       let q = sb.from("attendance").select("*, students(id, student_code, prefix, first_name, last_name, room, number, photo_url), subjects(*)");
       if (filters.date) q = q.eq("check_date", filters.date);
       if (filters.year) q = q.eq("academic_year", filters.year);
@@ -173,11 +199,14 @@ const DB = {
       if (filters.student_id) q = q.eq("student_id", filters.student_id);
       return q.order("check_time", { ascending: false }).order("id");
     });
+    await signPhotos(rows.map(r => r.students));
+    return rows;
   },
   async markAttendance(record) {
     if (!sb) throw new Error("กรุณาตั้งค่า Supabase ก่อน");
     const { data, error } = await sb.from("attendance").upsert(record, { onConflict: "student_id,subject_id,check_date" }).select("*, students(id, student_code, prefix, first_name, last_name, room, number, photo_url), subjects(*)").single();
     if (error) throw error;
+    await signPhotos([data.students]);
     return data;
   },
   async deleteAttendance(id) {
@@ -330,15 +359,20 @@ const DB = {
   // ---------- Storage ----------
   async uploadPhoto(file, path) {
     if (!sb) throw new Error("กรุณาตั้งค่า Supabase ก่อน");
-    const { data, error } = await sb.storage.from("face-photos").upload(path, file, { upsert: true });
+    const { data, error } = await sb.storage.from(PHOTO_BUCKET).upload(path, file, { upsert: true });
     if (error) throw error;
-    const { data: urlData } = sb.storage.from("face-photos").getPublicUrl(path);
+    // เก็บเป็นที่อยู่ของรูป (เปิดตรงๆ ไม่ได้ ต้องขอลิงก์ชั่วคราวด้วย signPhotos)
+    const { data: urlData } = sb.storage.from(PHOTO_BUCKET).getPublicUrl(path);
     return urlData.publicUrl;
   },
 
   // ---------- Stats ----------
   async getStats() {
     if (!sb) return { totalStudents: 0, totalSubjects: 0, todayAttendance: 0 };
+    // ตัวเลขรวม ดูได้โดยไม่ต้องล็อกอิน (ฟังก์ชัน home_stats — migration-phase-h)
+    const { data: st, error } = await sb.rpc("home_stats", { p_date: new Date().toISOString().split("T")[0] });
+    if (!error) return { totalStudents: st.students, totalSubjects: st.subjects, todayAttendance: st.today };
+    if (error.code !== "PGRST202") throw error;
     const [students, subjects, todayAtt] = await Promise.all([
       sb.from("students").select("id", { count: "exact", head: true }),
       sb.from("subjects").select("id", { count: "exact", head: true }),
