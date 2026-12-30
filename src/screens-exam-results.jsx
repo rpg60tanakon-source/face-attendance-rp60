@@ -12,7 +12,7 @@ function ScreenExamResults({ showToast }) {
   const [gradeScores, setGradeScores] = React.useState({}); // {qIndex: points} ที่ครูกรอก
   const [grading, setGrading] = React.useState(false);
 
-  const [examSubjects, setExamSubjects] = React.useState(window.EXAM_SUBJECTS_BUILTIN || []);
+  const [examSubjects, setExamSubjects] = React.useState(Staff.builtinSubjects());
 
   // หาเฉลย/ข้อสอบต้นฉบับของวิชานั้น (สำหรับ modal ตรวจ)
   const questionsFor = (subjectCode) => {
@@ -74,12 +74,12 @@ function ScreenExamResults({ showToast }) {
     try {
       const dbSubs = await DB.getExamSubjects();
       setExamSubjects([
-        ...(window.EXAM_SUBJECTS_BUILTIN || []),
+        ...(Staff.builtinSubjects()),
         ...dbSubs.map(r => ({ code: r.code, name: r.name, rooms: r.rooms || {}, questions: r.questions || [] })),
       ]);
     } catch (e) {
       console.warn("โหลดวิชาจากฐานข้อมูลไม่ได้ (ใช้เฉพาะวิชาที่ฝังในโค้ด):", e.message);
-      setExamSubjects(window.EXAM_SUBJECTS_BUILTIN || []);
+      setExamSubjects(Staff.builtinSubjects());
     }
     setLoading(false);
   };

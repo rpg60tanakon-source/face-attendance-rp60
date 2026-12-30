@@ -1,5 +1,5 @@
 /* ===== Live Face Scanning Attendance ===== */
-function ScreenAttendance({ showToast }) {
+function ScreenAttendance({ showToast, lockRoom = "" }) { // lockRoom = หัวหน้าห้อง เช็คได้เฉพาะห้องตัวเอง
   const [subjects, setSubjects] = React.useState([]);
   const [students, setStudents] = React.useState([]);          // รายชื่อแบบเบา (ทุกคน)
   const [faceStudents, setFaceStudents] = React.useState([]);  // พร้อมข้อมูลใบหน้า เฉพาะห้องที่เลือก
@@ -7,6 +7,7 @@ function ScreenAttendance({ showToast }) {
   const [selectedSubject, setSelectedSubject] = React.useState("");
   // จำห้องล่าสุดไว้ — เปิดหน้าครั้งต่อไปจะโหลดข้อมูลใบหน้าเฉพาะห้องนั้น (เร็วกว่าโหลดทุกคน)
   const [selectedRoom, setSelectedRoom] = React.useState(() => {
+    if (lockRoom) return lockRoom;
     try { return localStorage.getItem("attendanceRoom") || ""; } catch (e) { return ""; }
   });
   // สถานที่เรียน — จำค่าล่าสุดไว้
@@ -44,7 +45,7 @@ function ScreenAttendance({ showToast }) {
         setSubjects(subs);
         setStudents(studs);
         // ห้องที่จำไว้ไม่มีแล้ว (เช่น เลื่อนชั้น) → กลับไปทุกห้อง
-        setSelectedRoom(r => (r && !studs.some(s => s.room === r)) ? "" : r);
+        setSelectedRoom(r => (!lockRoom && r && !studs.some(s => s.room === r)) ? "" : r);
 
         const map = {};
         studs.forEach(s => { map[s.id] = s; });
@@ -70,7 +71,7 @@ function ScreenAttendance({ showToast }) {
   React.useEffect(() => {
     if (loading) return;
     let cancel = false;
-    try { localStorage.setItem("attendanceRoom", selectedRoom); } catch (e) { /* ignore */ }
+    if (!lockRoom) try { localStorage.setItem("attendanceRoom", selectedRoom); } catch (e) { /* ignore */ }
     setLoadingFaces(true);
     setMatcher(null);
     (selectedRoom ? DB.getStudentsByRoom(selectedRoom) : DB.getStudents())
@@ -288,9 +289,9 @@ function ScreenAttendance({ showToast }) {
               <label>เลือกห้อง (เทียบเฉพาะนักเรียนในห้องนี้ — แม่นยำขึ้น)</label>
               <select className="select" value={selectedRoom}
                 onChange={e => setSelectedRoom(e.target.value)}
-                disabled={cameraOn}>
-                <option value="">ทุกห้อง (เทียบนักเรียนทั้งหมด)</option>
-                {rooms.map(r => <option key={r} value={r}>{r}</option>)}
+                disabled={cameraOn || !!lockRoom}>
+                {!lockRoom && <option value="">ทุกห้อง (เทียบนักเรียนทั้งหมด)</option>}
+                {(lockRoom ? [lockRoom] : rooms).map(r => <option key={r} value={r}>{r}</option>)}
               </select>
             </div>
           </Card>

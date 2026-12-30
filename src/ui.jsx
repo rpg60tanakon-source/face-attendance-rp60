@@ -14,29 +14,43 @@ const NAV_GROUPS = [
     title: "นักเรียนและรายวิชา", icon: "fa-solid fa-users",
     items: [
       { key: "register-student", icon: "fa-solid fa-user-plus", label: "ลงทะเบียนนักเรียน" },
-      { key: "students", icon: "fa-solid fa-address-book", label: "รายชื่อนักเรียน", admin: true },
-      { key: "register-subject", icon: "fa-solid fa-book", label: "รายวิชา", admin: true },
+      { key: "students", icon: "fa-solid fa-address-book", label: "รายชื่อนักเรียน" },
+      { key: "register-subject", icon: "fa-solid fa-book", label: "รายวิชา" },
     ],
   },
   {
     title: "รายงานและข้อสอบ", icon: "fa-solid fa-folder-open",
     items: [
-      { key: "reports", icon: "fa-solid fa-chart-column", label: "รายงานการเข้าเรียน", admin: true },
-      { key: "random", icon: "fa-solid fa-dice", label: "สุ่มนักเรียน", admin: true },
-      { key: "exam-results", icon: "fa-solid fa-trophy", label: "ผลสอบ", admin: true },
-      { key: "exam-manage", icon: "fa-solid fa-file-arrow-up", label: "จัดการข้อสอบ", admin: true },
-      { key: "omr", icon: "fa-solid fa-table-cells", label: "กระดาษคำตอบ", admin: true },
+      { key: "reports", icon: "fa-solid fa-chart-column", label: "รายงานการเข้าเรียน" },
+      { key: "random", icon: "fa-solid fa-dice", label: "สุ่มนักเรียน" },
+      { key: "exam-results", icon: "fa-solid fa-trophy", label: "ผลสอบ" },
+      { key: "exam-manage", icon: "fa-solid fa-file-arrow-up", label: "จัดการข้อสอบ" },
+      { key: "omr", icon: "fa-solid fa-table-cells", label: "กระดาษคำตอบ" },
     ],
   },
   {
     title: "การสอบแข่งขัน", icon: "fa-solid fa-medal",
     items: [
-      { key: "gov-rank", icon: "fa-solid fa-ranking-star", label: "จัดลำดับคะแนนสอบ", admin: true },
+      { key: "gov-rank", icon: "fa-solid fa-ranking-star", label: "จัดลำดับคะแนนสอบ" },
+    ],
+  },
+  {
+    title: "ผู้ดูแลสูงสุด", icon: "fa-solid fa-crown", superOnly: true,
+    items: [
+      { key: "users", icon: "fa-solid fa-users-gear", label: "จัดการผู้ใช้" },
     ],
   },
 ];
 
-function Sidebar({ currentPage, onNavigate, isAdmin, onLoginClick, onLogout, open, onClose }) {
+// ล็อกอินแล้ว: แสดงเฉพาะเมนูที่มีสิทธิ์ · ยังไม่ล็อกอิน: แสดงทุกเมนูพร้อม 🔒
+function navGroupsFor(staff) {
+  return NAV_GROUPS
+    .filter(g => !g.superOnly || staffCan(staff, "super"))
+    .map(g => ({ ...g, items: g.items.filter(i => !staff || staffCan(staff, PAGE_PERMS[i.key])) }))
+    .filter(g => g.items.length);
+}
+
+function Sidebar({ currentPage, onNavigate, staff, onLoginClick, onChangePassword, onLogout, open, onClose }) {
   const go = (key) => { onNavigate(key); if (onClose) onClose(); };
   return (
     <>
@@ -46,12 +60,12 @@ function Sidebar({ currentPage, onNavigate, isAdmin, onLoginClick, onLogout, ope
           <div className="sidebar-logo"><img src="assets/logo.png" alt="logo" /></div>
           <div style={{ minWidth: 0 }}>
             <div className="sidebar-title">ระบบเช็คชื่อและสอบออนไลน์</div>
-            <div className="sidebar-role">{isAdmin ? "ผู้ดูแลระบบ" : "รร.ราชประชานุเคราะห์ 60"}</div>
+            <div className="sidebar-role">{staff ? STAFF_ROLES[staff.role] : "รร.ราชประชานุเคราะห์ 60"}</div>
           </div>
         </div>
 
         <nav className="sidebar-nav">
-          {NAV_GROUPS.map(group => (
+          {navGroupsFor(staff).map(group => (
             <div key={group.title}>
               <div className="nav-section"><i className={group.icon} />{group.title}</div>
               {group.items.map(item => (
@@ -60,7 +74,7 @@ function Sidebar({ currentPage, onNavigate, isAdmin, onLoginClick, onLogout, ope
                   onClick={() => go(item.key)}>
                   <i className={item.icon} />
                   <span>{item.label}</span>
-                  {item.admin && !isAdmin && <i className="fa-solid fa-lock nav-lock" />}
+                  {!staff && PAGE_PERMS[item.key] && <i className="fa-solid fa-lock nav-lock" />}
                 </button>
               ))}
             </div>
@@ -69,17 +83,24 @@ function Sidebar({ currentPage, onNavigate, isAdmin, onLoginClick, onLogout, ope
 
         <div className="sidebar-foot">
           <div className="sidebar-user">
-            <i className={isAdmin ? "fa-solid fa-user-shield" : "fa-regular fa-user"}
-              style={{ marginRight: 6, color: isAdmin ? "var(--primary)" : "var(--text-mute)" }} />
-            {isAdmin ? "ผู้ดูแลระบบ" : "ผู้ใช้ทั่วไป"}
+            <i className={staff ? "fa-solid fa-user-shield" : "fa-regular fa-user"}
+              style={{ marginRight: 6, color: staff ? "var(--primary)" : "var(--text-mute)" }} />
+            {staff ? staff.full_name : "ผู้ใช้ทั่วไป"}{staff && staff.room ? ` · ${staff.room}` : ""}
           </div>
-          {isAdmin ? (
-            <button className="sidebar-btn red" onClick={onLogout}>
-              <i className="fa-solid fa-right-from-bracket" /> ออกจากระบบ
-            </button>
+          {staff ? (
+            <>
+              {!staff.legacy && (
+                <button className="sidebar-btn" style={{ marginBottom: 6 }} onClick={() => { onChangePassword(); if (onClose) onClose(); }}>
+                  <i className="fa-solid fa-key" /> เปลี่ยนรหัสผ่าน
+                </button>
+              )}
+              <button className="sidebar-btn red" onClick={onLogout}>
+                <i className="fa-solid fa-right-from-bracket" /> ออกจากระบบ
+              </button>
+            </>
           ) : (
             <button className="sidebar-btn orange" onClick={() => { onLoginClick(); if (onClose) onClose(); }}>
-              <i className="fa-solid fa-user-shield" /> เข้าสู่ระบบผู้ดูแล
+              <i className="fa-solid fa-user-shield" /> เข้าสู่ระบบ
             </button>
           )}
           <div className="sidebar-dev">
@@ -120,6 +141,7 @@ const PAGE_ICONS = {
   "กระดาษคำตอบ": "fa-solid fa-table-cells",
   "จัดลำดับคะแนนสอบ": "fa-solid fa-ranking-star",
   "สุ่มนักเรียน": "fa-solid fa-dice",
+  "จัดการผู้ใช้": "fa-solid fa-users-gear",
 };
 
 function PageHeader({ title, subtitle, actions, icon }) {
@@ -209,65 +231,6 @@ function Modal({ open, onClose, title, children, wide }) {
         </div>
         {children}
       </div>
-    </div>
-  );
-}
-
-function LoginModal({ open, onClose, onSuccess, showToast }) {
-  const [username, setUsername] = React.useState("");
-  const [password, setPassword] = React.useState("");
-
-  React.useEffect(() => {
-    if (open) { setUsername(""); setPassword(""); }
-  }, [open]);
-
-  const submit = () => {
-    if (username === window.ADMIN_USERNAME && password === window.ADMIN_PASSWORD) {
-      onSuccess();
-    } else {
-      if (showToast) showToast("ชื่อผู้ใช้หรือรหัสผ่านไม่ถูกต้อง", "error");
-    }
-  };
-
-  return (
-    <Modal open={open} onClose={onClose} title="🔒 เข้าสู่ระบบผู้ดูแล">
-      <p style={{ margin: "0 0 16px", fontSize: 13, color: "var(--text-dim)" }}>
-        ต้องเข้าสู่ระบบผู้ดูแลเพื่อแก้ไข/ลบนักเรียน และจัดการรายวิชา
-      </p>
-      <div className="field" style={{ marginBottom: 14 }}>
-        <label>ชื่อผู้ใช้</label>
-        <input className="input" placeholder="username" value={username} autoFocus
-          onChange={e => setUsername(e.target.value)}
-          onKeyDown={e => e.key === "Enter" && submit()} />
-      </div>
-      <div className="field" style={{ marginBottom: 20 }}>
-        <label>รหัสผ่าน</label>
-        <input className="input" type="password" placeholder="password" value={password}
-          onChange={e => setPassword(e.target.value)}
-          onKeyDown={e => e.key === "Enter" && submit()} />
-      </div>
-      <div style={{ display: "flex", gap: 8, justifyContent: "flex-end" }}>
-        <button className="btn btn-ghost" onClick={onClose}>ยกเลิก</button>
-        <button className="btn btn-primary" onClick={submit}>🔓 เข้าสู่ระบบ</button>
-      </div>
-    </Modal>
-  );
-}
-
-function AdminGate({ isAdmin, onLoginClick, children }) {
-  if (isAdmin) return children;
-  return (
-    <div className="page-enter" style={{ maxWidth: 600, margin: "0 auto", padding: "60px 20px" }}>
-      <Card style={{ textAlign: "center" }}>
-        <div style={{ fontSize: 64, marginBottom: 16 }}>🔒</div>
-        <h2 style={{ margin: "0 0 8px", fontSize: 20 }}>ต้องเข้าสู่ระบบผู้ดูแล</h2>
-        <p style={{ color: "var(--text-dim)", margin: "0 0 20px", fontSize: 14 }}>
-          หน้านี้สงวนสำหรับผู้ดูแลระบบเท่านั้น
-        </p>
-        <button className="btn btn-primary" onClick={onLoginClick}>
-          🔓 เข้าสู่ระบบผู้ดูแล
-        </button>
-      </Card>
     </div>
   );
 }

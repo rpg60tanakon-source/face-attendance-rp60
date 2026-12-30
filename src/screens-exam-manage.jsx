@@ -14,6 +14,7 @@ function ScreenExamManage({ showToast }) {
   const [fileName, setFileName] = React.useState("");
   const [previewOpen, setPreviewOpen] = React.useState(false);
 
+  const [staffList, setStaffList] = React.useState(null); // เฉพาะผู้ดูแลสูงสุด (เลือกเจ้าของวิชา)
   const [windows, setWindows] = React.useState(null);   // { id วิชา: { ห้อง: {open, close} } } · null = ยังโหลดไม่ได้
   const [shuffles, setShuffles] = React.useState(null); // { id วิชา: {q, c} } · null = ยังโหลดไม่ได้
 
@@ -24,6 +25,7 @@ function ScreenExamManage({ showToast }) {
     try { setSubjects(await DB.getExamSubjects()); }
     catch (e) { showToast("โหลดรายการข้อสอบไม่สำเร็จ: " + (e.message || ""), "error"); }
     setLoading(false);
+    if (Staff.isSuper() && !Staff.current.legacy) Staff.list().then(setStaffList).catch(() => {});
     try { setWindows(await DB.getExamWindows()); }
     catch (e) { showToast("โหลดเวลาสอบไม่สำเร็จ: " + (e.message || ""), "error"); }
     try { setShuffles(await DB.getExamShuffles()); }
@@ -115,7 +117,7 @@ function ScreenExamManage({ showToast }) {
 
   if (loading) return <LoadingSpinner text="กำลังโหลดรายการข้อสอบ..." />;
 
-  const builtIn = window.EXAM_SUBJECTS_BUILTIN || [];
+  const builtIn = Staff.builtinSubjects();
 
   return (
     <div className="page-enter" style={{ maxWidth: 900, margin: "0 auto", padding: "32px 20px" }}>
@@ -175,6 +177,8 @@ function ScreenExamManage({ showToast }) {
                 <div style={{ fontSize: 12, color: "var(--accent)", marginTop: 2 }}>
                   🏫 {Object.keys(s.rooms || {}).join(", ")}
                 </div>
+                <SubjectOwner subject={s} staffList={staffList} showToast={showToast}
+                  onChanged={owner_id => setSubjects(list => list.map(x => x.id === s.id ? { ...x, owner_id } : x))} />
                 {shuffles && <ExamShuffleToggles subject={s} value={shuffles[s.id]} showToast={showToast}
                   onChange={v => setShuffles(m => ({ ...m, [s.id]: v }))} />}
                 {windows && <ExamWindowEditor subject={s} value={windows[s.id]} showToast={showToast}

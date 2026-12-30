@@ -13,8 +13,8 @@
 - ทุกไฟล์ `.jsx` แชร์ global scope (ฟังก์ชัน/const ระดับบนใช้ข้ามไฟล์ได้) ลำดับโหลดอยู่ท้าย `index.html` — ไฟล์ใหม่ต้องเพิ่ม `<script>` ที่นั่น
 - `src/config.js` Supabase, threshold ใบหน้า, รหัส admin (ADMIN_USERNAME/PASSWORD)
 - `src/data.jsx` `DB` object (ทุก query Supabase) + `FaceHelper` + ปีการศึกษา (`DB.currentYear()`, `loadCurrentYear`, `setCurrentYear`)
-- `src/ui.jsx` Sidebar (`NAV_GROUPS`), MobileBar, PageHeader (ไอคอนจาก `PAGE_ICONS` ตามชื่อหัวเพจ), Card, StatCard, Modal, LoginModal, AdminGate, `useCamera`
-- `src/app.jsx` router (state `page`), `isAdmin` (sessionStorage), `requireAdmin(action)`, `showToast`
+- `src/ui.jsx` Sidebar (`NAV_GROUPS`), MobileBar, PageHeader (ไอคอนจาก `PAGE_ICONS` ตามชื่อหัวเพจ), Card, StatCard, Modal, `useCamera`
+- `src/auth.jsx` บัญชี+สิทธิ์ (ดูหัวข้อ "บัญชีผู้ใช้") · `src/app.jsx` router (state `page`), `useStaff`, `PageGate`, `requireAdmin(action)`, `showToast`
 - `src/exam-data.js` ข้อสอบฝังในโค้ด `window.EXAM_SUBJECTS_BUILTIN` (3 วิชา) · แต่ละวิชามี `rooms: {ห้อง: รหัสผ่าน}` ของตัวเอง
 - `src/docx-parser.js` แปลง .docx → ข้อสอบ (ในเบราว์เซอร์)
 - Screens: home, register-student, students, register-subject, attendance, reports, exam, exam-results, exam-manage, omr, gov-rank
@@ -24,7 +24,7 @@
 ## UI / ธีม
 - ธีมสว่าง สีหลักส้ม `--primary #f47c1c`, สีรองน้ำเงิน `--accent #145da0` — ทุกหน้าใช้ `var(--...)` ปรับธีมที่ `:root` ใน `index.html` จุดเดียว
 - เพิ่มเมนู: แก้ `NAV_GROUPS` (ui.jsx) + `case` ใน `renderPage` (app.jsx) + ไอคอนใน `PAGE_ICONS`
-- หน้าที่ล็อก admin ห่อด้วย `<AdminGate>`: รายชื่อนักเรียน, รายวิชา, รายงานการเข้าเรียน, สุ่มนักเรียน, ผลสอบ, จัดการข้อสอบ (`admin: true` ใน NAV_GROUPS แสดง 🔒)
+- หน้าที่ต้องมีสิทธิ์: เพิ่มใน `PAGE_PERMS` (auth.jsx) ที่เดียว → ล็อกหน้า + 🔒 ในเมนู + ซ่อนเมนูจากคนที่ไม่มีสิทธิ์
 - ชื่อผู้พัฒนาแสดง 2 จุด: ท้าย sidebar (`.sidebar-dev`) + subtitle หน้าหลัก — ผู้ใช้อยากให้เด่น
 
 ## ฐานข้อมูล (Supabase, RLS เปิด public ทุก policy)
@@ -41,6 +41,14 @@
 - `migration-phase-f.sql`: `exam_results.student_number` INTEGER → TEXT (รหัสสอบพนักงานราชการ เช่น 01001) · **รันแล้ว + deploy แล้ว (16 ธ.ค. 2569)**
 - `migration-phase-c.sql`: `attendance.location` (สถานที่เรียน) — รายการห้องอยู่ที่ `LEARNING_LOCATIONS` ใน data.jsx · เลือกตอนเช็คชื่อ (บังคับ, จำใน localStorage `attendanceLocation`) · รายงานมีคอลัมน์ + ตัวกรอง + CSV · `getAttendance`/`markAttendance` join students แบบเบา (ไม่ดึง face_descriptors)
 
+## บัญชีผู้ใช้ + สิทธิ์ (ก้อนที่ 1 เขียนเสร็จ 30 ธ.ค. 2569 — รอผู้ใช้ตั้งค่า Supabase + ทดสอบจริง + สั่งอัป)
+- ผู้ใช้เลือก: ผู้ดูแลสูงสุดเพิ่มผู้ใช้เอง (มีได้หลายคน) · ครูเห็นเฉพาะข้อสอบ/ผลสอบวิชาตัวเอง · หน้าเช็คชื่อต้องล็อกอิน · หัวหน้าห้องมีบัญชีเช็คชื่อได้ · ครูไม่เกิน ~10 คน (อาจเพิ่ม)
+- `staff` (migration-phase-g): role `super`/`teacher`(perms: attendance, students, exams, results, gov)/`monitor`(ผูก `room`, เช็คชื่อห้องตัวเองเท่านั้น) · trigger กันผู้ดูแลสูงสุดคนสุดท้าย · ปิดบัญชีแทนการลบ
+- ล็อกอินด้วย Supabase Auth: อีเมล = `<ชื่อผู้ใช้>@rp60.invalid` (ไม่ส่งเมล) · เพิ่ม/แก้/ตั้งรหัส ผ่าน Edge Function `staff-admin` (`supabase/functions/staff-admin/index.ts`, วางผ่าน Dashboard, ปิด Verify JWT เพราะโปรเจกต์ใช้ ES256 — ฟังก์ชันตรวจสิทธิ์เอง) · ต้องปิด "Allow new users to sign up"
+- เจ้าของวิชา: `exam_subjects.owner_id` (default คนสร้าง, ผู้ดูแลสูงสุดเปลี่ยนได้ในหน้าจัดการข้อสอบ) → `exam_results.owner_id` ตั้งโดย trigger ตามรหัสวิชา · ว่าง = เห็นเฉพาะผู้ดูแลสูงสุด · วิชาฝังในโค้ดเห็นเฉพาะผู้ดูแลสูงสุด
+- รหัส admin เดิมใน config.js ยังใช้ได้ (`LEGACY_ADMIN`, ทำได้ทุกอย่างยกเว้นจัดการผู้ใช้) — **เอาออกในก้อนที่ 2**
+- **ก้อนที่ 2 (ยังไม่ทำ)**: RLS จริงทุกตาราง (ตอนนี้ฐานข้อมูลยังเปิด public สิทธิ์กันแค่หน้าเว็บ), bucket face-photos เป็น private, backup.js ต้องล็อกอิน, เอารหัส admin เดิมออก · เฉลยข้อสอบรั่วเป็นงานแยก
+
 ## เครื่องอ่านบัตรประชาชน (`idcard-bridge/` + `src/idcard.jsx`)
 - ผู้ใช้มีเครื่องอ่าน "Generic EMV Smartcard Reader" (USB VID_2CE3 PID_9563, CCID ใช้ไดรเวอร์ Windows) 2 ตัว: บ้าน + ที่ทำงาน
 - เบราว์เซอร์อ่านสมาร์ตการ์ดเองไม่ได้ → โปรแกรมตัวกลาง `idcard-bridge/idcard-bridge.ps1` (PowerShell + C# Add-Type เรียก winscard.dll ไม่ต้องติดตั้งอะไร, HttpListener ไม่ต้อง admin) ที่ `http://127.0.0.1:47811` · `/status` {readers, card} · `/read?photo=1` {prefix, first_name, middle_name, last_name, photo base64}
@@ -51,7 +59,7 @@
 - จัดลำดับคะแนนสอบ → แท็บ "📋 รายงานตัววันสอบ" (`GovCheckin`): เสียบบัตร → จับคู่ชื่อกับแถวในชุด (`govNameKey` ตัดคำนำหน้า นาย/นาง/นางสาว/น.ส./ด.ช./ด.ญ./ว่าที่ร้อยตรี(หญิง)/ดร. + ช่องว่าง/จุด, ตรงกันหรือ endsWith) → แสดงรูปบัตรให้กรรมการเทียบหน้า → ปุ่มยืนยัน (หรือติ๊กยืนยันอัตโนมัติ localStorage `govCheckinAuto`) · เก็บ `row.checkin` (ISO) + `checkin_via` card/manual ใน localStorage เดิม · รูปไม่เก็บ · กรรมการกดรายงานตัวเองได้ · ส่งออก CSV มา/ขาด · ปุ่มพิมพ์ในแท็บนี้ = บัญชีลงลายมือชื่อ (`GovSigninSheet`, เรียงรหัสสอบ)
 - แจ้งการใช้ข้อมูล PDPA: `IdCardPanel notice={...}` แสดงกล่อง `IdCardNotice` (วัตถุประสงค์/ข้อมูลที่อ่าน/การจัดเก็บ/ผู้ควบคุมข้อมูล/ทางเลือก) ทุกหน้าที่ใช้เครื่องอ่าน · แท็บรายงานตัวมีปุ่ม "พิมพ์ประกาศแจ้งผู้เข้าสอบ" (`GovCheckinNoticeSheet`, state `checkinPrint`) — ผู้ใช้ขอให้แจ้งจุดประสงค์ชัดเพื่อให้ถูกกฎหมาย (ทดสอบบัตรจริงแล้ว ชื่อ+รูปขึ้น)
 - หน้าลงทะเบียนนักเรียน: **ผู้ใช้สั่งเอาเครื่องอ่านบัตรออกแล้ว (16 ธ.ค. 2569)** — ไม่มีปุ่มกรอกจากบัตร/กล่องแจ้ง/รูปจากบัตร (`useIdCardReader(cb, {photo:false})` ยังรองรับถ้าจะใส่กลับ) · มีช่องติ๊ก "ได้รับความยินยอมจากผู้ปกครองแล้ว" ต้องติ๊กก่อนบันทึก (ข้อมูลใบหน้า = ข้อมูลอ่อนไหว PDPA)
-- ไอเดียค้าง (ผู้ใช้ "ขอคิดก่อน"): ให้เฉพาะครูที่ล็อกอิน (Supabase Auth, อยากได้**บัญชีแยกรายครู**) ดูรูป/ข้อมูลใบหน้าได้ — ต้องปิด bucket face-photos เป็น private + signed URL, column privilege ซ่อน face_descriptors/photo_url จาก anon, เขียน students เฉพาะ authenticated, หน้าเช็คชื่อต้องล็อกอิน (ผู้ใช้ยังไม่ตกลงข้อนี้), backup.js ต้องล็อกอิน · ลำดับ deploy: push โค้ดก่อนแล้วค่อยรัน SQL
+- ให้เฉพาะครูที่ล็อกอินดูรูป/ข้อมูลใบหน้าได้ (ผู้ใช้ตกลงแล้ว 30 ธ.ค. 2569 = ก้อนที่ 2 ของบัญชีผู้ใช้) — ต้องปิด bucket face-photos เป็น private + signed URL, column privilege ซ่อน face_descriptors/photo_url จาก anon, เขียน students เฉพาะ authenticated, หน้าเช็คชื่อต้องล็อกอิน, backup.js ต้องล็อกอิน · ลำดับ deploy: push โค้ดก่อนแล้วค่อยรัน SQL
 
 ## ระบบสอบ
 - Flow: เลือกวิชา → ห้อง → รหัสห้อง → ชื่อ/เลขที่ → สอบ (เต็มจอ, กันคลิกขวา/Ctrl+C/F12, ซ่อนข้อสอบเมื่อ blur/visibility/ออกเต็มจอ แล้วนับ violations)
@@ -81,7 +89,7 @@
 5. ทดสอบกับ DB จริงได้ผ่าน `javascript_tool` (เรียก `DB.*`) — ใช้ข้อมูลทดสอบชื่อขึ้นต้น `__` แล้วลบทิ้งเสมอ ห้ามแตะข้อมูลนักเรียนจริง
 
 ## เทคนิคทดสอบใน Browser pane
-- หน้า admin: `sessionStorage.setItem('isAdmin','1'); location.reload()`
+- หน้า admin: `sessionStorage.setItem('isAdmin','1'); location.reload()` (= รหัสเดิม ใช้ได้จนกว่าจะทำก้อนที่ 2)
 - ตั้งค่า input/select ด้วย native value setter + dispatch `input`/`change` (date input ต้อง `change`)
 - `window.confirm = () => true` ก่อนกดส่งข้อสอบ
 - Browser pane บล็อกกล้องและ fullscreen — ทดสอบกล้องจริงไม่ได้ (ได้แค่ path ของ error)
@@ -132,6 +140,7 @@
 - เครื่องใหม่: `git fetch` แล้ว `git checkout pending` ทำงานต่อบน pending แล้ว push เข้า pending ได้ (commit ใส่ `[skip netlify]` กันพลาด)
 - ตอนผู้ใช้สั่งอัป: รัน SQL ที่ค้าง → `git checkout main && git pull && git merge --ff-only pending && git push` → ลบ branch: `git push origin --delete pending` และ `git branch -d pending`
 - **ตั้งเวลาเปิด-ปิดเข้าสอบแยกแต่ละห้อง** (28 ธ.ค. 2569, ไม่ต้องใช้ SQL)
+- **บัญชีผู้ใช้ก้อนที่ 1** (30 ธ.ค. 2569) — **ต้องตั้งค่า Supabase ก่อน**: สร้างบัญชีแรก → รัน `migration-phase-g.sql` → สร้าง Edge Function `staff-admin` → ปิด sign up → ทดสอบบน localhost
 - อัปครั้งล่าสุด 27 ธ.ค. 2569: สลับข้อ/สลับตัวเลือกในระบบสอบออนไลน์ (branch `pending` ลบแล้ว)
 - อัปก่อนหน้า 20 ธ.ค. 2569 รอบที่ 2: กันคำตอบข้อสอบหาย (สำรอง/ทำต่อ/ส่งซ้ำอัตโนมัติ เก็บ 24 ชม.), หน้าหลักไม่โหลดโมเดลใบหน้า
 - อัปก่อนหน้า 20 ธ.ค. 2569 รอบที่ 1: สุ่มนักเรียน (เมนู + ปุ่มในรายงาน), หน้ารายงานการเข้าเรียน + เมนูสุ่มนักเรียนต้องล็อกอินผู้ดูแล

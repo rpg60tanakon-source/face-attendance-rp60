@@ -27,11 +27,11 @@ const OMR_LAYOUT = {
 
 // รวมวิชาที่ฝังในโค้ด + วิชาจากฐานข้อมูล (แบบเดียวกับหน้าเข้าสอบ)
 function useExamSubjects() {
-  const [subjects, setSubjects] = React.useState(window.EXAM_SUBJECTS_BUILTIN || []);
+  const [subjects, setSubjects] = React.useState(Staff.builtinSubjects());
   const [loading, setLoading] = React.useState(true);
   React.useEffect(() => {
     (async () => {
-      const builtIn = window.EXAM_SUBJECTS_BUILTIN || [];
+      const builtIn = Staff.builtinSubjects();
       try {
         const rows = await DB.getExamSubjects();
         setSubjects([...builtIn, ...rows.map(r => ({

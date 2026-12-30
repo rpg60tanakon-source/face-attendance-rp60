@@ -1,5 +1,5 @@
 /* ===== Home / Dashboard ===== */
-function ScreenHome({ onNavigate }) {
+function ScreenHome({ onNavigate, staff }) {
   const [stats, setStats] = React.useState(null);
   const [loading, setLoading] = React.useState(true);
 
@@ -22,7 +22,7 @@ function ScreenHome({ onNavigate }) {
     { key: "register-subject", icon: "📚", title: "จัดการรายวิชา", desc: "เพิ่ม/แก้ไขรายวิชาสำหรับเช็คชื่อ", color: "var(--accent)" },
     { key: "attendance", icon: "📷", title: "เช็คชื่อด้วยใบหน้า", desc: "สแกนใบหน้าเพื่อบันทึกเข้าเรียน", color: "var(--success)" },
     { key: "reports", icon: "📊", title: "รายงานการเข้าเรียน", desc: "ดูสถิติและประวัติการเช็คชื่อ", color: "var(--info)" },
-  ];
+  ].filter(l => !staff || staffCan(staff, PAGE_PERMS[l.key]));
 
   return (
     <div className="page-enter" style={{ maxWidth: 1000, margin: "0 auto", padding: "32px 20px" }}>

@@ -220,6 +220,7 @@ const DB = {
     if (!sb) return [];
     return this._all(() => {
       let q = sb.from("exam_results").select("id, subject_code, subject_name, room, student_name, student_number, score, total, violations, time_used_seconds, exam_date, submitted_at, academic_year, auto_score, needs_grading, graded");
+      if (Staff.ownerScope()) q = q.eq("owner_id", Staff.ownerScope()); // ครูเห็นเฉพาะผลสอบวิชาของตัวเอง
       if (filters.room) q = q.eq("room", filters.room);
       if (filters.date) q = q.eq("exam_date", filters.date);
       if (filters.year) q = q.eq("academic_year", filters.year);
@@ -288,7 +289,9 @@ const DB = {
   },
   async getExamSubjects() {
     if (!sb) return [];
-    const { data, error } = await sb.from("exam_subjects").select("*").order("code");
+    let q = sb.from("exam_subjects").select("*");
+    if (Staff.ownerScope()) q = q.eq("owner_id", Staff.ownerScope()); // ครูเห็นเฉพาะวิชาของตัวเอง
+    const { data, error } = await q.order("code");
     if (error) throw error;
     return data;
   },

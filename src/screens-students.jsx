@@ -1,5 +1,5 @@
 /* ===== Student List / Management ===== */
-function ScreenStudents({ onNavigate, showToast, isAdmin, requireAdmin }) {
+function ScreenStudents({ onNavigate, showToast, isSuper, requireAdmin }) {
   const [students, setStudents] = React.useState([]);
   const [loading, setLoading] = React.useState(true);
   const [search, setSearch] = React.useState("");
@@ -133,8 +133,8 @@ function ScreenStudents({ onNavigate, showToast, isAdmin, requireAdmin }) {
 
       {/* Modal: เลื่อนชั้น + ปีการศึกษา */}
       <Modal open={showManage} onClose={() => setShowManage(false)} title="🎓 เลื่อนชั้น / ปีการศึกษา">
-        {/* ปีการศึกษา */}
-        <div style={{ marginBottom: 20 }}>
+        {/* ปีการศึกษา — มีผลกับทุกคน จึงให้เฉพาะผู้ดูแลสูงสุด */}
+        {isSuper && <div style={{ marginBottom: 20 }}>
           <h3 style={{ margin: "0 0 6px", fontSize: 15, fontWeight: 600 }}>ปีการศึกษาปัจจุบัน</h3>
           <p style={{ margin: "0 0 10px", fontSize: 12, color: "var(--text-dim)" }}>
             การเช็คชื่อและการสอบใหม่จะถูกบันทึกเป็นปีนี้ (เปลี่ยนตอนขึ้นปีการศึกษาใหม่)
@@ -144,7 +144,7 @@ function ScreenStudents({ onNavigate, showToast, isAdmin, requireAdmin }) {
               value={yearInput} onChange={e => setYearInput(e.target.value)} />
             <button className="btn btn-primary" onClick={saveYear} disabled={busy}>บันทึกปี</button>
           </div>
-        </div>
+        </div>}
 
         <div style={{ borderTop: "1px solid var(--border)", margin: "16px 0" }} />
 

@@ -2,8 +2,8 @@
 function App() {
   const [page, setPage] = React.useState("home");
   const [toast, setToast] = React.useState(null);
-  const [isAdmin, setIsAdmin] = React.useState(() => sessionStorage.getItem("isAdmin") === "1");
   const [loginOpen, setLoginOpen] = React.useState(false);
+  const [pwOpen, setPwOpen] = React.useState(false);
   const [sidebarOpen, setSidebarOpen] = React.useState(false); // เมนูบนมือถือ
   const pendingAction = React.useRef(null);
 
@@ -15,93 +15,72 @@ function App() {
     setTimeout(() => setToast(null), type === "error" ? 10000 : 3500); // error ค้างนานขึ้นให้อ่าน/ถ่ายภาพทัน
   };
 
+  const auth = useStaff(showToast);
+  const { staff } = auth;
+
   const navigate = (p) => {
+    auth.recheck();
     setPage(p);
     window.scrollTo(0, 0);
   };
 
-  // เรียกเมื่อต้องการสิทธิ์ผู้ดูแล — ถ้ายังไม่ล็อกอินจะเปิดหน้าต่างล็อกอินก่อน
+  // ปุ่มที่ต้องล็อกอิน — ถ้ายังไม่ล็อกอินจะเปิดหน้าต่างล็อกอินก่อน
   const requireAdmin = (action) => {
-    if (isAdmin) { action(); }
+    if (staff) { action(); }
     else { pendingAction.current = action; setLoginOpen(true); }
   };
 
-  const handleLoginSuccess = () => {
-    setIsAdmin(true);
-    sessionStorage.setItem("isAdmin", "1");
+  const handleLoginSuccess = (who) => {
+    auth.signedIn(who);
     setLoginOpen(false);
-    showToast("เข้าสู่ระบบผู้ดูแลสำเร็จ", "success");
+    showToast(`ยินดีต้อนรับ ${who.full_name}`, "success");
     if (pendingAction.current) { pendingAction.current(); pendingAction.current = null; }
   };
 
-  const handleLogout = () => {
-    setIsAdmin(false);
-    sessionStorage.removeItem("isAdmin");
-    showToast("ออกจากระบบผู้ดูแลแล้ว", "info");
+  const handleLogout = async () => {
+    await auth.signOut();
+    showToast("ออกจากระบบแล้ว", "info");
   };
 
-  const renderPage = () => {
+  const pageContent = () => {
     switch (page) {
       case "home":
-        return <ScreenHome onNavigate={navigate} />;
+        return <ScreenHome onNavigate={navigate} staff={staff} />;
       case "register-student":
         return <ScreenRegisterStudent onNavigate={navigate} showToast={showToast} />;
       case "students":
-        return (
-          <AdminGate isAdmin={isAdmin} onLoginClick={() => setLoginOpen(true)}>
-            <ScreenStudents onNavigate={navigate} showToast={showToast} isAdmin={isAdmin} requireAdmin={requireAdmin} />
-          </AdminGate>
-        );
+        return <ScreenStudents onNavigate={navigate} showToast={showToast} isSuper={staffCan(staff, "super")} requireAdmin={requireAdmin} />;
       case "register-subject":
-        return (
-          <AdminGate isAdmin={isAdmin} onLoginClick={() => setLoginOpen(true)}>
-            <ScreenRegisterSubject showToast={showToast} />
-          </AdminGate>
-        );
+        return <ScreenRegisterSubject showToast={showToast} />;
       case "attendance":
-        return <ScreenAttendance showToast={showToast} />;
+        return <ScreenAttendance showToast={showToast} lockRoom={staff.role === "monitor" ? staff.room : ""} />;
       case "reports":
-        return (
-          <AdminGate isAdmin={isAdmin} onLoginClick={() => setLoginOpen(true)}>
-            <ScreenReports showToast={showToast} />
-          </AdminGate>
-        );
+        return <ScreenReports showToast={showToast} />;
       case "random":
-        return (
-          <AdminGate isAdmin={isAdmin} onLoginClick={() => setLoginOpen(true)}>
-            <ScreenRandom showToast={showToast} />
-          </AdminGate>
-        );
+        return <ScreenRandom showToast={showToast} />;
       case "exam":
         return <ScreenExam showToast={showToast} />;
       case "exam-results":
-        return (
-          <AdminGate isAdmin={isAdmin} onLoginClick={() => setLoginOpen(true)}>
-            <ScreenExamResults showToast={showToast} />
-          </AdminGate>
-        );
+        return <ScreenExamResults showToast={showToast} />;
       case "exam-manage":
-        return (
-          <AdminGate isAdmin={isAdmin} onLoginClick={() => setLoginOpen(true)}>
-            <ScreenExamManage showToast={showToast} />
-          </AdminGate>
-        );
+        return <ScreenExamManage showToast={showToast} />;
       case "omr":
-        return (
-          <AdminGate isAdmin={isAdmin} onLoginClick={() => setLoginOpen(true)}>
-            <ScreenOmr showToast={showToast} />
-          </AdminGate>
-        );
+        return <ScreenOmr showToast={showToast} />;
       case "gov-rank":
-        return (
-          <AdminGate isAdmin={isAdmin} onLoginClick={() => setLoginOpen(true)}>
-            <ScreenGovRank showToast={showToast} />
-          </AdminGate>
-        );
+        return <ScreenGovRank showToast={showToast} />;
+      case "users":
+        return <ScreenUsers staff={staff} showToast={showToast} />;
       default:
-        return <ScreenHome onNavigate={navigate} />;
+        return <ScreenHome onNavigate={navigate} staff={staff} />;
     }
   };
+  // key = เปลี่ยนคนล็อกอินแล้วโหลดหน้าใหม่ ไม่ค้างข้อมูลของคนก่อน (ยกเว้นหน้าที่เปิดได้ทุกคน เช่น กำลังสอบ)
+  const renderPage = () => PAGE_PERMS[page] ? (
+    <PageGate key={staff ? staff.user_id || "legacy" : "guest"} perm={PAGE_PERMS[page]} staff={staff} loading={auth.loading}
+      onLoginClick={() => setLoginOpen(true)}>
+      {staffCan(staff, PAGE_PERMS[page]) && pageContent()}
+    </PageGate>
+  ) : pageContent();
 
   return (
     <React.Fragment>
@@ -109,7 +88,8 @@ function App() {
         <Sidebar
           currentPage={page}
           onNavigate={navigate}
-          isAdmin={isAdmin}
+          staff={staff}
+          onChangePassword={() => setPwOpen(true)}
           onLoginClick={() => setLoginOpen(true)}
           onLogout={handleLogout}
           open={sidebarOpen}
@@ -127,6 +107,7 @@ function App() {
         onSuccess={handleLoginSuccess}
         showToast={showToast}
       />
+      <ChangePasswordModal open={pwOpen} onClose={() => setPwOpen(false)} showToast={showToast} />
       {toast && <Toast message={toast.message} type={toast.type} />}
     </React.Fragment>
   );
