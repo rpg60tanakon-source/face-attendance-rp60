@@ -95,8 +95,13 @@ function useStaff(showToast) {
     }
     if (!sb) return;
     // ออกจากระบบในแท็บอื่น / session หมดอายุ
-    const { data } = sb.auth.onAuthStateChange(ev => {
-      if (ev === "SIGNED_OUT" && Staff.current && !Staff.current.legacy) setStaff(null);
+    const { data } = sb.auth.onAuthStateChange((ev, session) => {
+      const cur = Staff.current;
+      if (ev === "SIGNED_OUT" && cur && !cur.legacy) setStaff(null);
+      // ล็อกอินเป็นคนอื่นในอีกแท็บ (ทุกแท็บใช้บัญชีเดียวกัน) → เปลี่ยนตาม ไม่ให้หน้าจอค้างเป็นคนเก่า
+      // setTimeout: ห้ามเรียก supabase ใน callback นี้โดยตรง (ล็อกค้าง)
+      else if (session && cur && !cur.legacy && session.user.id !== cur.user_id)
+        setTimeout(() => Staff.load().then(setStaff).catch(() => {}), 0);
     });
     return () => data.subscription.unsubscribe();
   }, []);

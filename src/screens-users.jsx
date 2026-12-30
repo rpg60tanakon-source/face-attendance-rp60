@@ -198,7 +198,7 @@ function ScreenUsers({ staff: me, showToast }) {
         )}
       </Modal>
 
-      <Modal open={!!created} onClose={() => setCreated(null)} title="✅ บัญชีพร้อมใช้งาน">
+      <Modal sticky open={!!created} onClose={() => setCreated(null)} title="✅ บัญชีพร้อมใช้งาน">
         {created && (
           <>
             <p style={{ margin: "0 0 12px", fontSize: 14, lineHeight: 1.7 }}>

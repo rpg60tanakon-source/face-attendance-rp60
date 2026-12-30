@@ -211,15 +211,23 @@ function EmptyState({ icon, title, description, action }) {
   );
 }
 
-function Modal({ open, onClose, title, children, wide }) {
+// คลิกพื้นหลังเพื่อปิดได้เฉพาะหน้าต่างที่มีแต่ข้อมูลให้ดู — ถ้ามีช่องกรอก (หรือ sticky) ต้องกด ✕/ยกเลิก กันข้อมูลที่พิมพ์หาย
+// และต้องกดเมาส์ลงบนพื้นหลังจริง (ลากคลุมข้อความแล้วไปปล่อยข้างนอก ไม่นับ)
+function Modal({ open, onClose, title, children, wide, sticky }) {
+  const pressed = React.useRef(false);
   if (!open) return null;
+  const backdropClick = (e) => {
+    const ok = pressed.current && e.target === e.currentTarget;
+    pressed.current = false;
+    if (ok && !sticky && !e.currentTarget.querySelector("input, select, textarea")) onClose();
+  };
   return (
     <div style={{
       position: "fixed", inset: 0, zIndex: 50,
       display: "flex", alignItems: "center", justifyContent: "center",
       background: "rgba(0,0,0,0.6)", backdropFilter: "blur(8px)",
       padding: 20,
-    }} onClick={onClose}>
+    }} onMouseDown={e => { pressed.current = e.target === e.currentTarget; }} onClick={backdropClick}>
       <div className="glass page-enter" style={{
         width: "100%", maxWidth: wide ? 800 : 500,
         maxHeight: "90vh", overflow: "auto",
