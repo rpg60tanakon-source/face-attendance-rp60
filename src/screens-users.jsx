@@ -17,6 +17,9 @@ function ScreenUsers({ staff: me, showToast }) {
   const [created, setCreated] = React.useState(null); // แสดงรหัสครั้งเดียวหลังเพิ่ม/ตั้งใหม่
   const [busy, setBusy] = React.useState(false);
   const [filter, setFilter] = React.useState("");
+  const [err, setErr] = React.useState("");       // สาเหตุที่บันทึกไม่ได้ แสดงค้างในหน้าต่าง
+  const [thaiKey, setThaiKey] = React.useState(false); // พิมพ์ชื่อผู้ใช้เป็นภาษาไทย
+  React.useEffect(() => { setErr(""); setThaiKey(false); }, [!!form, !!pw]);
 
   const load = async () => {
     try { setUsers(await Staff.list()); }
@@ -39,15 +42,17 @@ function ScreenUsers({ staff: me, showToast }) {
   if (!users) return <LoadingSpinner text="กำลังโหลดผู้ใช้..." />;
 
   const run = async (fn) => {
-    setBusy(true);
+    setBusy(true); setErr("");
     try { await fn(); await load(); return true; }
-    catch (e) { showToast(e.message, "error"); return false; }
+    catch (e) { setErr(e.message); showToast(e.message, "error"); return false; }
     finally { setBusy(false); }
   };
   const openNew = () => setForm({ username: "", full_name: "", role: "teacher", perms: ["attendance", "exams", "results"], room: "", password: randomPassword() });
   const save = async () => {
-    if (!form.full_name.trim()) { showToast("กรุณากรอกชื่อ-นามสกุล", "error"); return; }
-    if (form.role === "monitor" && !form.room) { showToast("กรุณาเลือกห้อง", "error"); return; }
+    if (!form.full_name.trim()) { setErr("กรุณากรอกชื่อ-นามสกุล"); return; }
+    if (!form.user_id && !/^[a-z0-9][a-z0-9._-]{2,29}$/.test(form.username)) { setErr("ชื่อผู้ใช้ต้องเป็นภาษาอังกฤษหรือตัวเลข 3–30 ตัว เช่น m41 (ห้ามเว้นวรรค)"); return; }
+    if (!form.user_id && form.password.length < 8) { setErr("รหัสผ่านต้องยาวอย่างน้อย 8 ตัว"); return; }
+    if (form.role === "monitor" && !form.room) { setErr("กรุณาเลือกห้องของหัวหน้าห้อง"); return; }
     if (form.role === "teacher" && !form.perms.length && !confirm("ยังไม่ได้ติ๊กสิทธิ์ ครูคนนี้จะเปิดหน้าไหนไม่ได้เลย ต้องการบันทึกหรือไม่?")) return;
     if (form.user_id) {
       if (await run(() => Staff.admin("update", form))) { setForm(null); showToast("บันทึกแล้ว", "success"); }
@@ -70,6 +75,10 @@ function ScreenUsers({ staff: me, showToast }) {
   };
   const set = patch => setForm(f => ({ ...f, ...patch }));
   const shown = users.filter(u => !filter || u.role === filter);
+  const errBox = err && (
+    <div role="alert" style={{ margin: "12px 0", padding: "10px 14px", borderRadius: 10, fontSize: 14, fontWeight: 600,
+      background: "var(--danger-soft)", color: "var(--danger)", border: "1px solid var(--danger)" }}>⚠️ {err}</div>
+  );
   const pwInput = (value, onChange) => (
     <div style={{ display: "flex", gap: 8 }}>
       <input className="input mono" value={value} onChange={e => onChange(e.target.value)} aria-label="รหัสผ่าน" />
@@ -126,7 +135,11 @@ function ScreenUsers({ staff: me, showToast }) {
             <div className="field" style={{ marginBottom: 14 }}>
               <label>ชื่อผู้ใช้ (ภาษาอังกฤษหรือตัวเลข 3–30 ตัว)</label>
               <input className="input mono" value={form.username} disabled={!!form.user_id} autoCapitalize="none"
-                onChange={e => set({ username: e.target.value.toLowerCase().replace(/[^a-z0-9._-]/g, "") })} />
+                onChange={e => {
+                  setThaiKey(/[\u0E00-\u0E7F]/.test(e.target.value));
+                  set({ username: e.target.value.toLowerCase().replace(/[^a-z0-9._-]/g, "") });
+                }} />
+              {thaiKey && <span style={{ fontSize: 13, color: "var(--danger)" }}>⌨️ แป้นพิมพ์เป็นภาษาไทยอยู่ กรุณาเปลี่ยนเป็นภาษาอังกฤษ</span>}
             </div>
             {!form.user_id && (
               <div className="field" style={{ marginBottom: 14 }}>
@@ -163,6 +176,7 @@ function ScreenUsers({ staff: me, showToast }) {
                 ))}
               </div>
             )}
+            {errBox}
             <div style={{ display: "flex", gap: 8, justifyContent: "flex-end" }}>
               <button className="btn btn-ghost" onClick={() => setForm(null)}>ยกเลิก</button>
               <button className="btn btn-primary" onClick={save} disabled={busy}>{busy ? "กำลังบันทึก..." : "💾 บันทึก"}</button>
@@ -175,6 +189,7 @@ function ScreenUsers({ staff: me, showToast }) {
         {pw && (
           <>
             {pwInput(pw.password, v => setPw(x => ({ ...x, password: v })))}
+            {errBox}
             <div style={{ display: "flex", gap: 8, justifyContent: "flex-end", marginTop: 16 }}>
               <button className="btn btn-ghost" onClick={() => setPw(null)}>ยกเลิก</button>
               <button className="btn btn-primary" onClick={savePw} disabled={busy}>{busy ? "กำลังบันทึก..." : "💾 ใช้รหัสนี้"}</button>
